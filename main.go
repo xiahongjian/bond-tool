@@ -16,8 +16,8 @@ func main() {
 	}
 
 	//检查是否以 root 权限运行
-	if os.Geteuid() != 0 {
-		fmt.Println(colors.ErrorStyle.Render("错误: 此程序需要以 root 权限运行"))
+	if err := CheckUser(); err != nil {
+		fmt.Println(colors.ErrorStyle.Render("错误: " + err.Error()))
 		os.Exit(1)
 	}
 

@@ -11,4 +11,5 @@ var (
 	SuccessStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("82")).Bold(true)
 	HelpStyle         = lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
 	WarningStyle      = lipgloss.NewStyle().Foreground(lipgloss.Color("214")).Bold(true)
+	questionStyle     = lipgloss.NewStyle().Foreground(lipgloss.Color("39")).Bold(true)
 )

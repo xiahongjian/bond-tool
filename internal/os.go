@@ -40,3 +40,10 @@ func IsCentOS7() error {
 
 	return nil
 }
+
+func CheckUser() error {
+	if os.Geteuid() != 0 {
+		return errors.New("此程序需要以 root 权限运行")
+	}
+	return nil
+}

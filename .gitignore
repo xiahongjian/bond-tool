@@ -107,3 +107,6 @@ fabric.properties
 dist/
 .idea/
 
+
+# CodeBuddy 计划等本地数据
+.codebuddy/

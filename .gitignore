@@ -100,3 +100,10 @@ fabric.properties
 # Android studio 3.1+ serialized cache file
 .idea/caches/build_file_checksums.ser
 
+### 项目自身产物
+# 交叉编译产物（根目录直接 go build 会生成同名文件）
+/bond-tool
+/bond-tool.exe
+dist/
+.idea/
+

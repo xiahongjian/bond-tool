@@ -16,14 +16,14 @@ type Paths struct {
 
 // 逻辑路径定义。
 const (
-	pathOSRelease  = "/etc/os-release"
-	pathNetplanDir = "/etc/netplan"
-	pathIfcfgDir   = "/etc/sysconfig/network-scripts"
-	pathCloudCfg   = "/etc/cloud/cloud.cfg.d"
-	pathStateDir   = "/var/lib/bond-tool"
-	pathBackupDir  = "/var/lib/bond-tool/backups"
-	pathLockFile   = "/var/lib/bond-tool/lock"
-	pathLogFile    = "/var/log/bond-tool.log"
+	pathOSRelease   = "/etc/os-release"
+	pathNetplanDir  = "/etc/netplan"
+	pathIfcfgDir    = "/etc/sysconfig/network-scripts"
+	pathCloudCfg    = "/etc/cloud/cloud.cfg.d"
+	pathStateDir    = "/var/lib/bond-tool"
+	pathBackupDir   = "/var/lib/bond-tool/backups"
+	pathLockFile    = "/var/lib/bond-tool/lock"
+	pathLogFile     = "/var/log/bond-tool.log"
 	pathSysClassNet = "/sys/class/net"
 	pathProcBonding = "/proc/net/bonding"
 )

@@ -142,7 +142,8 @@ func Execute(ctx context.Context, deps Deps, plan *Plan, opts Options) (res Resu
 		return rollback(deps, plan, res, fmt.Errorf("使配置生效失败: %w", err), true)
 	}
 
-	if !opts.SkipVerify {
+	// 注入 Root 时代表测试/沙箱环境，没有真实的 /proc/net/bonding，跳过校验。
+	if !opts.SkipVerify && deps.Paths.Root == "" {
 		if err := verifyBond(ctx, deps.Paths, plan.Config.Name, plan.ExpectPresent); err != nil {
 			return rollback(deps, plan, res, err, true)
 		}

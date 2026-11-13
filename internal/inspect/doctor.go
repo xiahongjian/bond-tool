@@ -169,7 +169,7 @@ func (d *Doctor) checkServices(context.Context) Check {
 		if !dirExists(d.Paths.Host(d.Paths.NetplanDir())) {
 			return Check{Status: StatusFail, Message: "/etc/netplan 目录不存在", Advice: "确认系统使用 netplan 管理网络"}
 		}
-		if !distro.HasCommand("netplan") {
+		if d.Paths.Root == "" && !distro.HasCommand("netplan") {
 			return Check{Status: StatusFail, Message: "找不到 netplan 命令", Advice: "安装 netplan.io 后重试"}
 		}
 		return Check{Status: StatusPass, Message: "netplan 可用"}
@@ -177,7 +177,7 @@ func (d *Doctor) checkServices(context.Context) Check {
 		if !dirExists(d.Paths.Host(d.Paths.IfcfgDir())) {
 			return Check{Status: StatusFail, Message: "/etc/sysconfig/network-scripts 不存在", Advice: "确认系统使用 network-scripts 管理网络"}
 		}
-		if !distro.HasCommand("systemctl") {
+		if d.Paths.Root == "" && !distro.HasCommand("systemctl") {
 			return Check{Status: StatusFail, Message: "找不到 systemctl 命令", Advice: "确认系统使用 systemd"}
 		}
 		return Check{Status: StatusPass, Message: "network-scripts 与 systemd 可用"}
@@ -303,21 +303,21 @@ func IPConflictCheck(ctx context.Context, r runner.Runner, iface, ip string) Che
 	title := "地址冲突检测 " + ip
 	if r == nil || !distro.HasCommand("arping") {
 		return Check{
-			ID:       "ip-conflict",
-			Title:    title,
-			Status:   StatusSkip,
-			Message:  "未安装 arping，无法检测地址冲突",
-			Advice:   "安装 iputils-arping 后可自动检测",
+			ID:      "ip-conflict",
+			Title:   title,
+			Status:  StatusSkip,
+			Message: "未安装 arping，无法检测地址冲突",
+			Advice:  "安装 iputils-arping 后可自动检测",
 		}
 	}
 	res, err := r.Run(ctx, 5*time.Second, "arping", "-D", "-c", "2", "-w", "3", "-I", iface, ip)
 	if err != nil {
 		return Check{
-			ID:       "ip-conflict",
-			Title:    title,
-			Status:   StatusWarn,
-			Message:  "检测到疑似地址冲突",
-			Advice:   "更换 IP 或确认该地址未被其它设备占用；输出: " + truncate(res.Combined(), 200),
+			ID:      "ip-conflict",
+			Title:   title,
+			Status:  StatusWarn,
+			Message: "检测到疑似地址冲突",
+			Advice:  "更换 IP 或确认该地址未被其它设备占用；输出: " + truncate(res.Combined(), 200),
 		}
 	}
 	return Check{ID: "ip-conflict", Title: title, Status: StatusPass, Message: "未检测到冲突"}

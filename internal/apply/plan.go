@@ -21,9 +21,9 @@ const (
 
 // Plan 是一次变更的完整计划：目标文件、备份范围、生效命令与差异。
 type Plan struct {
-	Distro  distro.Distro
-	Config  model.BondConfig
-	Op      string
+	Distro distro.Distro
+	Config model.BondConfig
+	Op     string
 	// ExpectPresent 表示操作完成后 Bond 接口是否应存在。
 	ExpectPresent bool
 

@@ -174,18 +174,20 @@ func normalizeMode(raw string) string {
 	switch {
 	case strings.Contains(s, "802.3ad"):
 		return "802.3ad"
+	// broadcast 必须先于 fault-tolerance 判断，
+	// 因为内核输出为 "fault-tolerance (broadcast)"。
+	case strings.Contains(s, "broadcast"):
+		return "broadcast"
 	case strings.Contains(s, "active-backup"), strings.Contains(s, "fault-tolerance"):
 		return "active-backup"
 	case strings.Contains(s, "round-robin"):
 		return "balance-rr"
 	case strings.Contains(s, "xor"):
 		return "balance-xor"
-	case strings.Contains(s, "broadcast"):
-		return "broadcast"
-	case strings.Contains(s, "tlb"):
-		return "balance-tlb"
-	case strings.Contains(s, "alb"), strings.Contains(s, "adaptive load balancing"):
+	case strings.Contains(s, "adaptive load balancing"), strings.Contains(s, "alb"):
 		return "balance-alb"
+	case strings.Contains(s, "transmit load balancing"), strings.Contains(s, "tlb"):
+		return "balance-tlb"
 	default:
 		return raw
 	}

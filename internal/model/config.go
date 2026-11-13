@@ -13,13 +13,13 @@ import (
 type BondMode string
 
 const (
-	ModeBalanceRR     BondMode = "balance-rr"    // 0
-	ModeActiveBackup  BondMode = "active-backup" // 1
-	ModeBalanceXOR    BondMode = "balance-xor"   // 2
-	ModeBroadcast     BondMode = "broadcast"     // 3
-	Mode8023AD        BondMode = "802.3ad"       // 4
-	ModeBalanceTLB    BondMode = "balance-tlb"   // 5
-	ModeBalanceALB    BondMode = "balance-alb"   // 6
+	ModeBalanceRR    BondMode = "balance-rr"    // 0
+	ModeActiveBackup BondMode = "active-backup" // 1
+	ModeBalanceXOR   BondMode = "balance-xor"   // 2
+	ModeBroadcast    BondMode = "broadcast"     // 3
+	Mode8023AD       BondMode = "802.3ad"       // 4
+	ModeBalanceTLB   BondMode = "balance-tlb"   // 5
+	ModeBalanceALB   BondMode = "balance-alb"   // 6
 )
 
 // LACP 速率取值。

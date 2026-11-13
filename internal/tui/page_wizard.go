@@ -71,6 +71,7 @@ type wizardPage struct {
 	hashIdx    int
 	primaryIdx int
 
+	ipReady     bool
 	ipMode      int
 	ipCursor    int
 	addrInput   textinput.Model
@@ -249,9 +250,6 @@ func (w *wizardPage) prevStep() {
 	case wizIP:
 		w.step = wizAdvanced
 		w.focusAdv()
-	case wizPreview:
-		w.step = wizIP
-		w.focusIP()
 	}
 }
 
@@ -540,6 +538,12 @@ func (w *wizardPage) confirmAdvanced() (Page, tea.Cmd) {
 
 func (w *wizardPage) enterIP() {
 	w.step = wizIP
+	// 只在首次进入时初始化表单，返回上一步修改参数后再前进不会丢失已填内容。
+	if w.ipReady {
+		w.focusIP()
+		return
+	}
+	w.ipReady = true
 	w.ipCursor = 0
 	w.ipMode = 0
 	if !w.cfg.DHCP {
@@ -701,7 +705,8 @@ func (w *wizardPage) handlePreviewKey(key tea.KeyMsg) (Page, tea.Cmd) {
 		}
 		w.busy = true
 		return w, w.applyCmd()
-	case "e":
+	case "e", "esc":
+		// 返回地址页继续修改；表单内容保持不变。
 		w.step = wizIP
 		w.focusIP()
 	case "q":
@@ -875,7 +880,7 @@ func (w *wizardPage) renderResult() string {
 	} else {
 		b.WriteString(colors.MutedStyle.Render("操作未执行") + "\n")
 	}
-	b.WriteString("\n" + colors.MutedStyle.Render("按 e 返回预演页，按任意键返回主菜单") + "\n")
+	b.WriteString("\n" + colors.MutedStyle.Render("按任意键返回主菜单") + "\n")
 	return b.String()
 }
 

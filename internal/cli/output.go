@@ -21,13 +21,9 @@ const (
 	ansiBold   = "1"
 )
 
-var colorDisabled = false
-
-// SetNoColor 关闭彩色输出。
-func SetNoColor(v bool) { colorDisabled = v }
-
 func colorEnabled(w io.Writer) bool {
-	if colorDisabled {
+	// 遵循 NO_COLOR 约定（https://no-color.org/）。
+	if os.Getenv("NO_COLOR") != "" {
 		return false
 	}
 	f, ok := w.(*os.File)

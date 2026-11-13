@@ -144,6 +144,10 @@ func (p *deletePage) prepare() tea.Cmd {
 	bond := p.bonds[p.list.Selected()]
 	cfg := model.DefaultConfig()
 	cfg.Name = bond.Name
+	// 记录真实模式，便于快照清单反映删除对象的实际情况。
+	if mode, err := model.ParseMode(bond.ModeName); err == nil {
+		cfg.Mode = mode
+	}
 	for _, s := range bond.Slaves {
 		cfg.Slaves = append(cfg.Slaves, s.Interface)
 	}

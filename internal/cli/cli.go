@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -36,10 +37,20 @@ type Context struct {
 	Store    *backup.Store
 	Runner   runner.Runner
 	Logger   *slog.Logger
-	NoColor  bool
 	Stdin    io.Reader
 	Stdout   io.Writer
 	Stderr   io.Writer
+}
+
+// parseFlags 统一处理 flag 解析，保证 -h/--help 返回 0。
+func parseFlags(fs *flag.FlagSet, args []string) (bool, int) {
+	if err := fs.Parse(reorderArgs(fs, args)); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return false, ExitOK
+		}
+		return false, ExitUsage
+	}
+	return true, ExitOK
 }
 
 // Commands 是支持的非交互子命令。
@@ -167,7 +178,7 @@ func PrintUsage(w io.Writer) {
 退出码:
   0 成功            1 参数错误        2 系统不支持
   3 未以 root 运行   4 生效失败已回滚   5 配置校验失败
-  6 回滚失败        7 目标不存在
+  6 回滚失败/需人工  7 目标不存在      8 运行时错误
 
 安全提示:
   CentOS 7 执行 systemctl restart network 会造成 SSH 断开，

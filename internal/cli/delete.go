@@ -21,8 +21,8 @@ func runDelete(c Context, args []string) int {
 	yes := fs.Bool("yes", false, "跳过二次确认")
 	noApply := fs.Bool("no-apply", false, "只删除配置文件，不执行生效命令")
 
-	if err := fs.Parse(reorderArgs(fs, args)); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() < 1 {
 		fs.Usage()
@@ -38,6 +38,9 @@ func runDelete(c Context, args []string) int {
 
 	cfg := model.DefaultConfig()
 	cfg.Name = bond.Name
+	if mode, parseErr := model.ParseMode(bond.ModeName); parseErr == nil {
+		cfg.Mode = mode
+	}
 	for _, s := range bond.Slaves {
 		cfg.Slaves = append(cfg.Slaves, s.Interface)
 	}

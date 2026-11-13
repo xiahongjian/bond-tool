@@ -167,7 +167,7 @@ func (d *Doctor) checkServices(context.Context) Check {
 	switch d.Distro.Backend {
 	case distro.BackendNetplan:
 		if !dirExists(d.Paths.Host(d.Paths.NetplanDir())) {
-			return Check{Status: StatusFail, Message: "/etc/netplan 目录不存在", Advice: "确认系统使用 netplan 管理网络"}
+			return Check{Status: StatusFail, Message: d.Paths.NetplanDir() + " 目录不存在", Advice: "确认系统使用 netplan 管理网络"}
 		}
 		if d.Paths.Root == "" && !distro.HasCommand("netplan") {
 			return Check{Status: StatusFail, Message: "找不到 netplan 命令", Advice: "安装 netplan.io 后重试"}
@@ -175,7 +175,7 @@ func (d *Doctor) checkServices(context.Context) Check {
 		return Check{Status: StatusPass, Message: "netplan 可用"}
 	case distro.BackendIfcfg:
 		if !dirExists(d.Paths.Host(d.Paths.IfcfgDir())) {
-			return Check{Status: StatusFail, Message: "/etc/sysconfig/network-scripts 不存在", Advice: "确认系统使用 network-scripts 管理网络"}
+			return Check{Status: StatusFail, Message: d.Paths.IfcfgDir() + " 不存在", Advice: "确认系统使用 network-scripts 管理网络"}
 		}
 		if d.Paths.Root == "" && !distro.HasCommand("systemctl") {
 			return Check{Status: StatusFail, Message: "找不到 systemctl 命令", Advice: "确认系统使用 systemd"}
@@ -201,7 +201,8 @@ func (d *Doctor) checkCloudInit(context.Context) Check {
 			return Check{
 				Status:  StatusWarn,
 				Message: "cloud-init 可能覆盖网络配置: " + e.Name(),
-				Advice:  "在 /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg 中写入 network: {config: disabled}",
+				Advice: fmt.Sprintf("在 %s/99-disable-network-config.cfg 中写入 network: {config: disabled}",
+					d.Paths.CloudCfgDir()),
 			}
 		}
 	}
@@ -291,7 +292,7 @@ func (d *Doctor) checkSyntax(ctx context.Context) Check {
 		return Check{
 			Status:  StatusFail,
 			Message: "netplan 语法校验失败",
-			Advice:  "检查 /etc/netplan 下的 YAML 缩进与键名；输出: " + truncate(res.Combined(), 300),
+			Advice:  fmt.Sprintf("检查 %s 下的 YAML 缩进与键名；输出: %s", d.Paths.NetplanDir(), truncate(res.Combined(), 300)),
 		}
 	}
 	return Check{Status: StatusPass, Message: "netplan generate 通过"}

@@ -4,15 +4,17 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"time"
 
+	"bond-tool/internal/apply"
 	"bond-tool/internal/backup"
 	"bond-tool/internal/distro"
 )
 
 func runBackup(c Context, args []string) int {
 	if len(args) == 0 {
-		backupUsage(c)
+		backupUsage(c.Stderr)
 		return ExitUsage
 	}
 	switch args[0] {
@@ -22,14 +24,17 @@ func runBackup(c Context, args []string) int {
 		return runBackupRestore(c, args[1:])
 	case "prune":
 		return runBackupPrune(c, args[1:])
+	case "-h", "--help", "help":
+		backupUsage(c.Stdout)
+		return ExitOK
 	default:
-		backupUsage(c)
+		backupUsage(c.Stderr)
 		return ExitUsage
 	}
 }
 
-func backupUsage(c Context) {
-	fmt.Fprintln(c.Stderr, `用法:
+func backupUsage(w io.Writer) {
+	fmt.Fprintln(w, `用法:
   bond-tool backup list [--json]
   bond-tool backup restore <快照 ID> [--yes] [--no-apply]
   bond-tool backup prune --keep <数量>`)
@@ -39,8 +44,8 @@ func runBackupList(c Context, args []string) int {
 	fs := flag.NewFlagSet("backup list", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	jsonOut := fs.Bool("json", false, "以 JSON 输出")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 
 	list, err := c.Store.List()
@@ -63,11 +68,11 @@ func runBackupRestore(c Context, args []string) int {
 	fs.SetOutput(c.Stderr)
 	yes := fs.Bool("yes", false, "跳过二次确认")
 	noApply := fs.Bool("no-apply", false, "只还原文件，不执行生效命令")
-	if err := fs.Parse(reorderArgs(fs, args)); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 	if fs.NArg() < 1 {
-		backupUsage(c)
+		backupUsage(c.Stderr)
 		return ExitUsage
 	}
 	id := fs.Arg(0)
@@ -107,9 +112,17 @@ func runBackupRestore(c Context, args []string) int {
 		return ExitUsage
 	}
 
+	// 与 apply / delete 共用同一把文件锁，避免并发修改配置。
+	unlock, err := apply.AcquireLock(c.Paths.HostLockFile())
+	if err != nil {
+		fmt.Fprintf(c.Stderr, "%v\n", err)
+		return ExitRuntime
+	}
+	defer unlock()
+
 	restored, err := c.Store.Restore(id)
 	if err != nil {
-		fmt.Fprintf(c.Stderr, "恢复失败: %v\n", err)
+		fmt.Fprintf(c.Stderr, "恢复失败（快照 %s，可重新执行本命令重试）: %v\n", id, err)
 		return ExitRuntime
 	}
 	fmt.Fprintf(c.Stdout, "%s 已恢复 %d 个文件\n", paint(c.Stdout, ansiGreen, "✓"), len(restored))
@@ -137,8 +150,8 @@ func runBackupPrune(c Context, args []string) int {
 	fs := flag.NewFlagSet("backup prune", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	keep := fs.Int("keep", 20, "保留最新的快照数量")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 	if *keep <= 0 {
 		fmt.Fprintln(c.Stderr, "--keep 必须大于 0")

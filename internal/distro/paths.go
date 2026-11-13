@@ -20,7 +20,6 @@ const (
 	pathNetplanDir  = "/etc/netplan"
 	pathIfcfgDir    = "/etc/sysconfig/network-scripts"
 	pathCloudCfg    = "/etc/cloud/cloud.cfg.d"
-	pathStateDir    = "/var/lib/bond-tool"
 	pathBackupDir   = "/var/lib/bond-tool/backups"
 	pathLockFile    = "/var/lib/bond-tool/lock"
 	pathLogFile     = "/var/log/bond-tool.log"
@@ -39,9 +38,6 @@ func (p Paths) IfcfgDir() string { return pathIfcfgDir }
 
 // CloudCfgDir 返回 cloud-init 配置目录逻辑路径。
 func (p Paths) CloudCfgDir() string { return pathCloudCfg }
-
-// StateDir 返回工具状态目录逻辑路径。
-func (p Paths) StateDir() string { return pathStateDir }
 
 // BackupDir 返回快照根目录逻辑路径。
 func (p Paths) BackupDir() string { return pathBackupDir }

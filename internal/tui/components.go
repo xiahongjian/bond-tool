@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"bond-tool/colors"
@@ -122,38 +121,6 @@ func newInput(placeholder string, charLimit int, validate func(string) error) te
 	ti.Prompt = "› "
 	ti.Validate = validate
 	return ti
-}
-
-// focusOnly 让指定输入框获得焦点，其余失焦。
-func focusOnly(inputs []textinput.Model, index int) {
-	for i := range inputs {
-		if i == index {
-			inputs[i].Focus()
-		} else {
-			inputs[i].Blur()
-		}
-	}
-}
-
-// updateInputs 把消息广播给全部输入框。
-func updateInputs(inputs []textinput.Model, msg tea.Msg) tea.Cmd {
-	cmds := make([]tea.Cmd, 0, len(inputs))
-	for i := range inputs {
-		var cmd tea.Cmd
-		inputs[i], cmd = inputs[i].Update(msg)
-		if cmd != nil {
-			cmds = append(cmds, cmd)
-		}
-	}
-	return tea.Batch(cmds...)
-}
-
-// renderField 渲染带标签的输入行。
-func renderField(label string, input textinput.Model, focused bool) string {
-	if focused {
-		return colors.SelectedItemStyle.Render(label) + "\n" + input.View()
-	}
-	return colors.TitleStyle.Render(label) + "\n" + input.View()
 }
 
 // renderError 渲染错误提示。

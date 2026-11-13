@@ -24,18 +24,6 @@ type DiffLine struct {
 	Text string
 }
 
-// Marker 返回该行前缀符号。
-func (l DiffLine) Marker() string {
-	switch l.Kind {
-	case LineAdd:
-		return "+"
-	case LineDel:
-		return "-"
-	default:
-		return " "
-	}
-}
-
 // Diff 描述一个文件的变更。
 type Diff struct {
 	Path   string

@@ -115,7 +115,7 @@ func runTUI(args []string) int {
 
 	if _, err := tea.NewProgram(tui.New(deps), tea.WithAltScreen()).Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s\n", colors.ErrorStyle.Render("错误: "+err.Error()))
-		return cli.ExitUsage
+		return cli.ExitRuntime
 	}
 	return cli.ExitOK
 }

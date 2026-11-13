@@ -17,8 +17,6 @@ type centos7Renderer struct {
 	paths distro.Paths
 }
 
-func (r *centos7Renderer) DistroID() string { return "centos" }
-
 func (r *centos7Renderer) Backend() distro.BondBackend { return distro.BackendIfcfg }
 
 func (r *centos7Renderer) BondConfigPath(bondName string) string {

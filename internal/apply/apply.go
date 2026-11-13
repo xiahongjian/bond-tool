@@ -46,14 +46,12 @@ type Deps struct {
 
 // Result 是一次执行的结果。
 type Result struct {
-	Operation  string
 	SnapshotID string
 	DryRun     bool
 	Applied    bool
 	RolledBack bool
 	Duration   time.Duration
 	Output     string
-	Files      []string
 }
 
 // ExecError 是执行失败的错误，携带回滚状态。
@@ -68,13 +66,16 @@ type ExecError struct {
 func (e *ExecError) Error() string {
 	var b strings.Builder
 	b.WriteString(e.Err.Error())
-	if e.RolledBack {
+	switch {
+	case e.RolledBack && e.RollbackErr == nil:
 		b.WriteString("\n已自动回滚到变更前的配置")
+	case e.RolledBack:
+		b.WriteString("\n配置文件已还原，但重新加载旧配置失败，需要人工确认")
+	default:
+		b.WriteString("\n回滚失败")
 		if e.RollbackErr != nil {
-			b.WriteString("（但回滚过程中出现错误：" + e.RollbackErr.Error() + "）")
+			b.WriteString("：" + e.RollbackErr.Error())
 		}
-	} else if e.RollbackErr != nil {
-		b.WriteString("\n回滚失败：" + e.RollbackErr.Error())
 		b.WriteString("\n请手工恢复，快照 ID: " + e.SnapshotID)
 	}
 	if e.ManualHint != "" {
@@ -88,7 +89,7 @@ func (e *ExecError) Unwrap() error { return e.Err }
 // Execute 执行计划：备份 → 写盘 → 校验 → 生效 → 后置检查，失败自动回滚。
 func Execute(ctx context.Context, deps Deps, plan *Plan, opts Options) (res Result, err error) {
 	start := time.Now()
-	res = Result{Operation: plan.Op, Files: plan.AffectedFiles()}
+	res = Result{}
 	defer func() { res.Duration = time.Since(start) }()
 
 	if opts.DryRun {
@@ -217,9 +218,11 @@ func verifyBond(ctx context.Context, paths distro.Paths, name string, expectPres
 	}
 }
 
+// AcquireLock 获取配置修改锁，供快照恢复等需要与 apply 互斥的场景复用。
+func AcquireLock(path string) (func(), error) { return acquireLock(path) }
+
 // rollback 从快照还原。reapply 为 true 时重新执行生效命令，使旧配置立即恢复。
 func rollback(deps Deps, plan *Plan, res Result, cause error, reapply bool) (Result, error) {
-	res.RolledBack = true
 	restored, restoreErr := deps.Store.Restore(res.SnapshotID)
 	if restoreErr != nil {
 		_ = deps.Store.UpdateResult(res.SnapshotID, "rollback_failed", cause.Error())
@@ -248,9 +251,10 @@ func rollback(deps Deps, plan *Plan, res Result, cause error, reapply bool) (Res
 	}
 	_ = deps.Store.UpdateResult(res.SnapshotID, result, cause.Error())
 
+	res.RolledBack = true
 	hint := fmt.Sprintf("已将 %d 个文件还原为变更前内容，快照 ID: %s", len(restored), res.SnapshotID)
 	if reapplyErr != nil {
-		hint += "\n但重新加载旧配置失败，请执行 `systemctl restart network` 或 `netplan apply` 手工确认"
+		hint += "\n重新加载旧配置失败，请手工执行 `netplan apply` 或 `systemctl restart network` 后确认"
 	}
 	return res, &ExecError{
 		Err:         cause,

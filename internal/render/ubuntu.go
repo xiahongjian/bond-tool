@@ -24,8 +24,6 @@ type ubuntuRenderer struct {
 	paths distro.Paths
 }
 
-func (r *ubuntuRenderer) DistroID() string { return "ubuntu" }
-
 func (r *ubuntuRenderer) Backend() distro.BondBackend { return distro.BackendNetplan }
 
 func (r *ubuntuRenderer) BondConfigPath(bondName string) string {

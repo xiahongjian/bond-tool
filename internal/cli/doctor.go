@@ -12,8 +12,8 @@ func runDoctor(c Context, args []string) int {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	jsonOut := fs.Bool("json", false, "以 JSON 输出")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 
 	doctor := &inspect.Doctor{Paths: c.Paths, Distro: c.Distro, Runner: c.Runner}
@@ -39,7 +39,13 @@ func runDoctor(c Context, args []string) int {
 				Duration: ch.Duration.String(),
 			})
 		}
-		return printJSON(c.Stdout, out)
+		if code := printJSON(c.Stdout, out); code != ExitOK {
+			return code
+		}
+		if inspect.HasFailure(checks) {
+			return ExitInvalidConfig
+		}
+		return ExitOK
 	}
 
 	fmt.Fprintln(c.Stdout, "系统诊断")

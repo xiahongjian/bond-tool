@@ -28,8 +28,6 @@ type FileArtifact struct {
 
 // Renderer 是发行版差异的唯一收敛点。
 type Renderer interface {
-	// DistroID 返回发行版标识，用于展示与日志。
-	DistroID() string
 	// Backend 返回配置后端类型。
 	Backend() distro.BondBackend
 	// BondConfigPath 返回 Bond 主配置文件的逻辑路径。

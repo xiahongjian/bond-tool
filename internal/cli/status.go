@@ -25,8 +25,8 @@ func runStatus(c Context, args []string) int {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
 	fs.SetOutput(c.Stderr)
 	jsonOut := fs.Bool("json", false, "以 JSON 输出")
-	if err := fs.Parse(args); err != nil {
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 
 	bonds, err := inspect.ListBonds(c.Paths)

@@ -102,4 +102,4 @@ Ubuntu 侧刻意使用 `to: 0.0.0.0/0` 而不是 `to: default`，
 
 - `distro.Paths.Root` 非空时，所有读写都会映射到临时目录，因此在 Windows 开发机上也能跑完整的写盘、备份、回滚测试。
 - `runner.Runner` 是接口，测试用假执行器注入成功/失败/超时。
-- `render/testdata/*.golden` 由 `go test ./internal/render -update` 维护。
+- `render/testdata/` 下的 `*.ifcfg` 与 `*.yaml` golden 文件由 `go test ./internal/render -update` 维护。

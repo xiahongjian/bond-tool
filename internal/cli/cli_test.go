@@ -154,8 +154,8 @@ func TestApplyRejectsSingleSlave(t *testing.T) {
 func TestApplyRejectsBadIP(t *testing.T) {
 	e := newTestEnv(t)
 	code := runApply(e.ctx, []string{"--slaves", "enp1s0,enp2s0", "--ip", "192.168.1.10", "--dry-run"})
-	if code != ExitInvalidConfig {
-		t.Fatalf("exit = %d", code)
+	if code != ExitUsage {
+		t.Fatalf("exit = %d，参数错误应返回 ExitUsage", code)
 	}
 }
 
@@ -175,8 +175,8 @@ func TestApplyRejectsCrossSubnetGateway(t *testing.T) {
 func TestApplyRejectsInvalidMode(t *testing.T) {
 	e := newTestEnv(t)
 	code := runApply(e.ctx, []string{"--slaves", "enp1s0,enp2s0", "--mode", "9", "--dry-run"})
-	if code != ExitInvalidConfig {
-		t.Fatalf("exit = %d", code)
+	if code != ExitUsage {
+		t.Fatalf("exit = %d，非法模式应返回 ExitUsage", code)
 	}
 }
 
@@ -317,6 +317,33 @@ func TestBackupRestoreNotFound(t *testing.T) {
 	e := newTestEnv(t)
 	if code := runBackup(e.ctx, []string{"restore", "20260101-000000"}); code != ExitNotFound {
 		t.Fatalf("exit = %d", code)
+	}
+}
+
+func TestSubcommandHelpExitZero(t *testing.T) {
+	cases := map[string]func(Context, []string) int{
+		"apply":  runApply,
+		"status": runStatus,
+		"delete": runDelete,
+		"doctor": runDoctor,
+		"backup": runBackup,
+	}
+	for name, fn := range cases {
+		e := newTestEnv(t)
+		if code := fn(e.ctx, []string{"--help"}); code != ExitOK {
+			t.Errorf("%s --help 应返回 0，实际 %d", name, code)
+		}
+	}
+}
+
+func TestDoctorJSONFailureExitCode(t *testing.T) {
+	e := newTestEnv(t)
+	// 删除 netplan 目录，令服务检查失败。
+	if err := os.RemoveAll(filepath.Join(e.root, "etc", "netplan")); err != nil {
+		t.Fatal(err)
+	}
+	if code := runDoctor(e.ctx, []string{"--json"}); code != ExitInvalidConfig {
+		t.Fatalf("存在失败项时 --json 也应返回 %d，实际 %d", ExitInvalidConfig, code)
 	}
 }
 

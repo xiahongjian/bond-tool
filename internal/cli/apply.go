@@ -11,8 +11,8 @@ import (
 
 	"bond-tool/internal/apply"
 	"bond-tool/internal/distro"
+	"bond-tool/internal/inspect"
 	"bond-tool/internal/model"
-	"bond-tool/internal/runner"
 	"bond-tool/internal/validate"
 )
 
@@ -43,17 +43,14 @@ func runApply(c Context, args []string) int {
 	yes := fs.Bool("yes", false, "跳过二次确认")
 	noApply := fs.Bool("no-apply", false, "只写入配置文件，不执行生效命令")
 
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return ExitOK
-		}
-		return ExitUsage
+	if ok, code := parseFlags(fs, args); !ok {
+		return code
 	}
 
 	modeValue, err := model.ParseMode(*mode)
 	if err != nil {
 		fmt.Fprintf(c.Stderr, "参数错误: %v\n", err)
-		return ExitInvalidConfig
+		return ExitUsage
 	}
 
 	cfg := model.DefaultConfig()
@@ -72,7 +69,7 @@ func runApply(c Context, args []string) int {
 		ip, network, err := net.ParseCIDR(strings.TrimSpace(*ipFlag))
 		if err != nil {
 			fmt.Fprintf(c.Stderr, "参数错误: --ip 需要 CIDR 格式，如 192.168.1.10/24\n")
-			return ExitInvalidConfig
+			return ExitUsage
 		}
 		prefix, _ := network.Mask.Size()
 		cfg.Address = ip.String()
@@ -118,6 +115,16 @@ func runApply(c Context, args []string) int {
 		return ExitOK
 	}
 
+	// 静态地址时顺带做一次免费 ARP 冲突探测（未安装 arping 时自动跳过）。
+	if !cfg.DHCP && len(cfg.Slaves) > 0 {
+		check := inspect.IPConflictCheck(context.Background(), c.Runner, cfg.Slaves[0], cfg.Address)
+		if check.Status == inspect.StatusWarn {
+			fmt.Fprintln(c.Stdout, paint(c.Stdout, ansiYellow, "警告: "+check.Message))
+			fmt.Fprintln(c.Stdout, paint(c.Stdout, ansiGray, "      "+check.Advice))
+			fmt.Fprintln(c.Stdout)
+		}
+	}
+
 	if !*yes && !confirm(c, fmt.Sprintf("即将写入 %d 个文件并执行生效命令，确认继续？", len(plan.Artifacts))) {
 		fmt.Fprintln(c.Stderr, "已取消")
 		return ExitUsage
@@ -133,12 +140,11 @@ func executePlan(c Context, plan *apply.Plan, opts apply.Options) int {
 		fmt.Fprintln(c.Stderr, paint(c.Stderr, ansiRed, "错误: "+err.Error()))
 		var execErr *apply.ExecError
 		if errors.As(err, &execErr) {
-			if !execErr.RolledBack {
+			// 完全回滚且旧配置已重新加载才算“已回滚”；
+			// 回滚后无法重新加载旧配置时仍需人工介入。
+			if !execErr.RolledBack || execErr.RollbackErr != nil {
 				return ExitRollbackFailed
 			}
-			return ExitApplyFailed
-		}
-		if _, ok := runner.IsError(err); ok {
 			return ExitApplyFailed
 		}
 		return ExitRuntime

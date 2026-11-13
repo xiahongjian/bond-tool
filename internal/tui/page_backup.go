@@ -10,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"bond-tool/colors"
+	"bond-tool/internal/apply"
 	"bond-tool/internal/backup"
 )
 
@@ -164,6 +165,13 @@ func (p *backupPage) current() backup.Manifest {
 func (p *backupPage) restoreCmd(id string) tea.Cmd {
 	deps := p.deps
 	return func() tea.Msg {
+		// 与 apply / delete 共用同一把锁。
+		unlock, err := apply.AcquireLock(deps.Paths.HostLockFile())
+		if err != nil {
+			return restoreDoneMsg{id: id, err: err}
+		}
+		defer unlock()
+
 		restored, err := deps.Store.Restore(id)
 		if err != nil {
 			return restoreDoneMsg{id: id, err: err}

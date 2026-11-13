@@ -56,6 +56,20 @@ netplan get
 
 若存在更高序号（如 `90-xxx.yaml`）的文件声明了同一网口，需要删除或调整。
 
+## 3.1 netplan apply 没报错，但某个网口没配上（Ubuntu 24.04+）
+
+较新的 netplan 会跳过无法解析的配置文件并继续生成其余配置，不再整体失败。表现是命令返回 0，但个别网口（甚至 bond）完全没有生效。
+
+排查：
+
+```bash
+sudo bond-tool doctor          # 查看「netplan 文件可解析性」
+# 或逐个文件校验
+for f in /etc/netplan/*.yaml; do echo "== $f"; python3 -c "import sys,yaml;yaml.safe_load(open(sys.argv[1]))" "$f"; done
+```
+
+常见原因：混入了 tab 缩进、列表少了 `-`、层级缩进错位、文件权限过宽。修复或移走损坏文件后重新 `netplan apply`。
+
 ## 4. 重启后配置被 cloud-init 还原
 
 现象：配置当时生效，重启后成员口回到 DHCP 或 bond 消失。

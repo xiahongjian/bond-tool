@@ -32,6 +32,22 @@ ID=ubuntu
 ID_LIKE=debian
 `
 
+const ubuntu2404Release = `PRETTY_NAME="Ubuntu 24.04.3 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.3 LTS (Noble Numbat)"
+ID=ubuntu
+ID_LIKE=debian
+`
+
+const ubuntu2604Release = `PRETTY_NAME="Ubuntu 26.04 LTS"
+NAME="Ubuntu"
+VERSION_ID="26.04"
+VERSION="26.04 LTS (Resolute Raccoon)"
+ID=ubuntu
+ID_LIKE=debian
+`
+
 const fedora37Release = `NAME="Fedora Linux"
 VERSION="37 (Workstation Edition)"
 ID=fedora
@@ -61,6 +77,16 @@ func TestResolve(t *testing.T) {
 			want:    Distro{ID: "ubuntu", VersionID: "22.04", Family: FamilyDebian, Backend: BackendNetplan},
 		},
 		{
+			name:    "ubuntu 24.04",
+			content: ubuntu2404Release,
+			want:    Distro{ID: "ubuntu", VersionID: "24.04", Family: FamilyDebian, Backend: BackendNetplan},
+		},
+		{
+			name:    "ubuntu 26.04",
+			content: ubuntu2604Release,
+			want:    Distro{ID: "ubuntu", VersionID: "26.04", Family: FamilyDebian, Backend: BackendNetplan},
+		},
+		{
 			// 旧实现会因为 VERSION_ID 含 7 而误判为 CentOS 7。
 			name:    "fedora 37 拒绝",
 			content: fedora37Release,
@@ -72,8 +98,13 @@ func TestResolve(t *testing.T) {
 			wantErr: true,
 		},
 		{
-			name:    "ubuntu 24.04 拒绝",
-			content: "ID=ubuntu\nVERSION_ID=\"24.04\"\n",
+			name:    "ubuntu 25.04 非 LTS 拒绝",
+			content: "ID=ubuntu\nVERSION_ID=\"25.04\"\n",
+			wantErr: true,
+		},
+		{
+			name:    "ubuntu 23.10 非 LTS 拒绝",
+			content: "ID=ubuntu\nVERSION_ID=\"23.10\"\n",
 			wantErr: true,
 		},
 		{

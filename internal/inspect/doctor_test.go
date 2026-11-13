@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,6 +42,10 @@ func buildRoot(t *testing.T) distro.Paths {
 	if err := os.WriteFile(filepath.Join(root, "sys", "class", "net", "bonding_masters"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	validNetplan := "network:\n  version: 2\n  ethernets:\n    enp1s0: {}\n"
+	if err := os.WriteFile(filepath.Join(root, "etc", "netplan", "90-local.yaml"), []byte(validNetplan), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{"enp1s0", "enp2s0"} {
 		dir := filepath.Join(root, "sys", "class", "net", name)
 		if err := os.WriteFile(filepath.Join(dir, "operstate"), []byte("up\n"), 0o644); err != nil {
@@ -51,6 +56,48 @@ func buildRoot(t *testing.T) distro.Paths {
 		}
 	}
 	return distro.Paths{Root: root}
+}
+
+// TestDoctorNetplanFilesInvalid 覆盖 netplan 1.x「跳过损坏文件」带来的静默丢配置风险。
+func TestDoctorNetplanFilesInvalid(t *testing.T) {
+	paths := buildRoot(t)
+	broken := "network:\n  version: 2\n   ethernets:\n  bad indent: [\n"
+	if err := os.WriteFile(filepath.Join(paths.Root, "etc", "netplan", "70-broken.yaml"), []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	d := &Doctor{
+		Paths:  paths,
+		Distro: distro.Distro{ID: "ubuntu", VersionID: "24.04", Backend: distro.BackendNetplan},
+		Runner: okRunner{},
+	}
+	checks := d.Run(context.Background())
+	c := findCheck(checks, "netplan-files")
+	if c.Status != StatusFail {
+		t.Fatalf("损坏的 netplan 文件应判定失败: %+v", c)
+	}
+	if !strings.Contains(c.Message, "70-broken.yaml") {
+		t.Errorf("应指出具体文件: %s", c.Message)
+	}
+	if c.Advice == "" {
+		t.Error("应给出修复建议")
+	}
+	if !HasFailure(checks) {
+		t.Error("HasFailure 应为 true")
+	}
+}
+
+func TestDoctorNetplanFilesSkipOnCentOS(t *testing.T) {
+	paths := buildRoot(t)
+	d := &Doctor{
+		Paths:  paths,
+		Distro: distro.Distro{ID: "centos", VersionID: "7", Backend: distro.BackendIfcfg},
+		Runner: okRunner{},
+	}
+	c := findCheck(d.Run(context.Background()), "netplan-files")
+	if c.Status != StatusSkip {
+		t.Fatalf("CentOS 应跳过 netplan 检查: %+v", c)
+	}
 }
 
 func findCheck(checks []Check, id string) Check {
@@ -70,8 +117,8 @@ func TestDoctorAllPass(t *testing.T) {
 		Runner: okRunner{},
 	}
 	checks := d.Run(context.Background())
-	if len(checks) != 8 {
-		t.Fatalf("应有 8 项检查，实际 %d", len(checks))
+	if len(checks) != 9 {
+		t.Fatalf("应有 9 项检查，实际 %d", len(checks))
 	}
 	if HasFailure(checks) {
 		for _, c := range checks {
@@ -85,6 +132,9 @@ func TestDoctorAllPass(t *testing.T) {
 	}
 	if c := findCheck(checks, "syntax"); c.Status != StatusPass {
 		t.Errorf("语法检查应为通过: %+v", c)
+	}
+	if c := findCheck(checks, "netplan-files"); c.Status != StatusPass {
+		t.Errorf("netplan 文件检查应为通过: %+v", c)
 	}
 }
 

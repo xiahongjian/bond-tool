@@ -5,7 +5,7 @@ Linux Bond 网卡配置与巡检工具。自动识别发行版，用各系统原
 当前版本：**v2.0.0**
 
 ```
-支持系统：CentOS 7  ·  Ubuntu 20.04 LTS  ·  Ubuntu 22.04 LTS
+支持系统：CentOS 7  ·  Ubuntu 20.04 / 22.04 / 24.04 / 26.04 LTS
 配置后端：ifcfg（network-scripts）  ·  netplan（systemd-networkd）
 ```
 
@@ -43,13 +43,17 @@ Linux Bond 网卡配置与巡检工具。自动识别发行版，用各系统原
 
 ## 支持矩阵
 
-| 发行版 | 版本 | 配置方式 | 生效命令 |
-|---|---|---|---|
-| CentOS | 7（含 7.x） | `/etc/sysconfig/network-scripts/ifcfg-*` | `systemctl restart network` |
-| Ubuntu | 20.04 LTS | `/etc/netplan/60-bond-<名称>.yaml`（renderer: networkd） | `netplan apply` |
-| Ubuntu | 22.04 LTS | 同上 | `netplan apply` |
+| 发行版 | 版本 | 配置方式 | netplan | 生效命令 |
+|---|---|---|---|---|
+| CentOS | 7（含 7.x） | `/etc/sysconfig/network-scripts/ifcfg-*` | — | `systemctl restart network` |
+| Ubuntu | 20.04 LTS | `/etc/netplan/60-bond-<名称>.yaml`（renderer: networkd） | 0.99 | `netplan apply` |
+| Ubuntu | 22.04 LTS | 同上 | 0.105 | `netplan apply` |
+| Ubuntu | 24.04 LTS | 同上 | 1.0 | `netplan apply` |
+| Ubuntu | 26.04 LTS | 同上 | 1.2 | `netplan apply` |
 
-其他发行版（Fedora、Debian、RHEL 8+ 等）会提示不支持并以退出码 2 结束。
+其他发行版（Fedora、Debian、RHEL 8+、非 LTS 的 Ubuntu 等）会提示不支持并以退出码 2 结束。
+
+新增 LTS 版本时，只需在 `internal/distro/distro.go` 的 `UbuntuLTSVersions` 中追加一行，错误提示与诊断建议会自动同步。
 
 > CentOS 7 已于 2024-06-30 EOL，本工具仍完整支持，但建议尽早迁移到受支持的发行版。
 
@@ -320,7 +324,7 @@ SLAVE=yes
 NM_CONTROLLED=no
 ```
 
-### Ubuntu 20.04 / 22.04
+### Ubuntu 20.04 / 22.04 / 24.04 / 26.04
 
 `/etc/netplan/60-bond-bond0.yaml`（0600）：
 
@@ -356,6 +360,17 @@ network:
 
 文件名使用 `60-` 前缀，确保覆盖 `50-cloud-init.yaml` 等低序号文件中同名网口的声明。默认路由刻意写成 `to: 0.0.0.0/0` 而非 `to: default`，以兼容 Ubuntu 20.04 自带的 netplan 0.99。
 
+各版本 netplan 差异：
+
+| Ubuntu | netplan | 对本工具的影响 |
+|---|---|---|
+| 20.04 | 0.99 | 不支持 `to: default`，故统一使用 `0.0.0.0/0` |
+| 22.04 | 0.105 | 同上 |
+| 24.04 | 1.0 | bond 与 routes 语法不变；`gateway4` 已弃用（本工具未使用） |
+| 26.04 | 1.2 | 语法不变；对损坏配置的容错增强，因此需要逐文件校验 YAML |
+
+由于较新的 netplan 在遇到无法解析的文件时可能跳过该文件继续生成其余配置，而不是整体失败，建议变更前先跑 `bond-tool doctor`，确认「netplan 文件可解析性」一项通过。
+
 ## 快照与回滚
 
 每次变更前自动创建快照：
@@ -389,10 +404,11 @@ network:
 
 | 检查项 | 判定内容 |
 |---|---|
-| 操作系统支持 | 是否为 CentOS 7 / Ubuntu 20.04 / 22.04 |
+| 操作系统支持 | 是否为 CentOS 7 或受支持的 Ubuntu LTS |
 | 运行权限 | 是否以 root 运行 |
 | 内核 Bonding 支持 | `bonding_masters` 是否存在、当前有哪些 Bond |
 | 配置目录与命令 | `/etc/netplan` 或 `/etc/sysconfig/network-scripts`、`netplan` / `systemctl` 是否可用 |
+| netplan 文件可解析性 | 逐个解析 `/etc/netplan/*.yaml`，避免 netplan 1.x 静默跳过损坏文件 |
 | cloud-init 覆盖风险 | `/etc/cloud/cloud.cfg.d/` 是否残留网络配置、是否存在 `50-cloud-init.yaml` |
 | 物理网口 | 可用物理网口数量、未连接的网口 |
 | 现有 Bond 健康 | 整体链路、成员口链路是否 down |
@@ -416,7 +432,7 @@ network:
 
 ## 两种系统的差异
 
-| 维度 | CentOS 7 | Ubuntu 20.04 / 22.04 |
+| 维度 | CentOS 7 | Ubuntu 20.04 – 26.04 |
 |---|---|---|
 | 文件位置 | `ifcfg-bond0` + 每个成员口一个 `ifcfg-<网口>` | 单个 `60-bond-<名称>.yaml` |
 | 文件权限 | 0644 | 0600（否则 netplan 告警） |
@@ -451,6 +467,7 @@ network:
 | 改完配置 SSH 断了 | 通过控制台登录，执行 `bond-tool backup restore <快照ID> --yes` |
 | netplan 报 `Permissions ... too open` | `chmod 600 /etc/netplan/60-bond-*.yaml` |
 | 配置被其它 netplan 文件覆盖 | `grep -rn "<网口>" /etc/netplan/`，检查是否存在更高序号文件 |
+| 某个网口在 24.04+ 上没生效，但 `netplan apply` 没报错 | 可能有损坏的 YAML 被跳过，执行 `bond-tool doctor` 查看「netplan 文件可解析性」 |
 | 重启后配置被 cloud-init 还原 | 写入 `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg`：`network: {config: disabled}` |
 | Bond 接口不存在 | `lsmod \| grep bonding`、`ip link`、`journalctl -u network` / `-u systemd-networkd` |
 | 802.3ad 聚合器 ID 不一致 | 检查交换机 LACP 端口组配置、速率与 key |

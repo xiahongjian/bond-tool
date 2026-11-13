@@ -1,7 +1,32 @@
 // Package distro 负责识别发行版，并提供各发行版相关的路径与能力信息。
 package distro
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
+
+// UbuntuLTSVersions 是已验证的 Ubuntu LTS 版本。
+// 新增版本时只需在此追加，错误提示与诊断建议会自动同步。
+var UbuntuLTSVersions = []string{"20.04", "22.04", "24.04", "26.04"}
+
+// IsSupportedUbuntu 判断版本号是否在支持列表内。
+func IsSupportedUbuntu(versionID string) bool {
+	for _, v := range UbuntuLTSVersions {
+		if v == versionID {
+			return true
+		}
+	}
+	return false
+}
+
+// UbuntuVersionsText 返回 "20.04、22.04、24.04、26.04" 形式的版本列表。
+func UbuntuVersionsText() string { return strings.Join(UbuntuLTSVersions, "、") }
+
+// SupportedSummary 返回人类可读的支持范围，用于错误提示与诊断建议。
+func SupportedSummary() string {
+	return "CentOS 7、Ubuntu " + UbuntuVersionsText()
+}
 
 // Family 表示发行版所属的配置体系。
 type Family string

@@ -53,16 +53,15 @@ func Resolve(fields map[string]string) (Distro, error) {
 		d.Family = FamilyRHEL
 		d.Backend = BackendIfcfg
 	case "ubuntu":
-		switch d.VersionID {
-		case "20.04", "22.04":
-			d.Family = FamilyDebian
-			d.Backend = BackendNetplan
-		default:
-			return d, fmt.Errorf("%w：仅支持 Ubuntu 20.04 / 22.04，当前为 Ubuntu %s", ErrUnsupported, valueOr(d.VersionID, "未知版本"))
+		if !IsSupportedUbuntu(d.VersionID) {
+			return d, fmt.Errorf("%w：仅支持 Ubuntu %s，当前为 Ubuntu %s",
+				ErrUnsupported, UbuntuVersionsText(), valueOr(d.VersionID, "未知版本"))
 		}
+		d.Family = FamilyDebian
+		d.Backend = BackendNetplan
 	default:
-		return d, fmt.Errorf("%w：仅支持 CentOS 7、Ubuntu 20.04、Ubuntu 22.04，当前系统 ID=%s VERSION_ID=%s",
-			ErrUnsupported, valueOr(d.ID, "unknown"), valueOr(d.VersionID, "unknown"))
+		return d, fmt.Errorf("%w：仅支持 %s，当前系统 ID=%s VERSION_ID=%s",
+			ErrUnsupported, SupportedSummary(), valueOr(d.ID, "unknown"), valueOr(d.VersionID, "unknown"))
 	}
 
 	return d, nil

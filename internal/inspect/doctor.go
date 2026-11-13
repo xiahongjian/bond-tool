@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"gopkg.in/yaml.v3"
+
 	"bond-tool/internal/distro"
 	"bond-tool/internal/runner"
 )
@@ -83,6 +85,7 @@ func (d *Doctor) Run(ctx context.Context) []Check {
 		{"root", "运行权限", d.checkRoot},
 		{"bonding", "内核 Bonding 支持", d.checkBonding},
 		{"services", "配置目录与命令", d.checkServices},
+		{"netplan-files", "netplan 文件可解析性", d.checkNetplanFiles},
 		{"cloud-init", "cloud-init 覆盖风险", d.checkCloudInit},
 		{"interfaces", "物理网口", d.checkInterfaces},
 		{"bonds", "现有 Bond 健康状态", d.checkBonds},
@@ -124,7 +127,7 @@ func (d *Doctor) checkDistro(context.Context) Check {
 		return Check{
 			Status:  StatusFail,
 			Message: "当前系统不在支持范围内",
-			Advice:  "仅支持 CentOS 7、Ubuntu 20.04、Ubuntu 22.04",
+			Advice:  "仅支持 " + distro.SupportedSummary(),
 		}
 	}
 	return Check{Status: StatusPass, Message: d.Distro.DisplayName()}
@@ -184,6 +187,57 @@ func (d *Doctor) checkServices(context.Context) Check {
 	default:
 		return Check{Status: StatusSkip, Message: "未识别的系统，已跳过"}
 	}
+}
+
+// checkNetplanFiles 逐个校验 /etc/netplan 下的 YAML 是否可解析。
+//
+// netplan 1.x 起会跳过损坏的配置文件而继续生成其余配置，
+// 这会让「整体失败」变成「部分网口静默丢失」，因此必须逐文件检查。
+func (d *Doctor) checkNetplanFiles(context.Context) Check {
+	if d.Distro.Backend != distro.BackendNetplan {
+		return Check{Status: StatusSkip, Message: "仅 Ubuntu 需要检查"}
+	}
+
+	dir := d.Paths.Host(d.Paths.NetplanDir())
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return Check{Status: StatusSkip, Message: "无法读取 " + d.Paths.NetplanDir()}
+	}
+
+	total := 0
+	var broken []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		total++
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			broken = append(broken, e.Name()+"（无法读取）")
+			continue
+		}
+		var probe map[string]any
+		if err := yaml.Unmarshal(data, &probe); err != nil {
+			broken = append(broken, fmt.Sprintf("%s（%s）", e.Name(), firstLine(err.Error())))
+		}
+	}
+
+	if len(broken) > 0 {
+		return Check{
+			Status:  StatusFail,
+			Message: "存在无法解析的 netplan 文件: " + strings.Join(broken, "；"),
+			Advice: "netplan 1.x 会跳过损坏的配置文件，对应网口将不会被配置；" +
+				"请修复或移走这些文件后重新执行",
+		}
+	}
+	if total == 0 {
+		return Check{
+			Status:  StatusWarn,
+			Message: "未发现 netplan 配置文件",
+			Advice:  "确认网络由 netplan 管理；若使用 NetworkManager 或 ifupdown，本工具不适用",
+		}
+	}
+	return Check{Status: StatusPass, Message: fmt.Sprintf("%d 个 netplan 文件均可解析", total)}
 }
 
 func (d *Doctor) checkCloudInit(context.Context) Check {
@@ -343,4 +397,12 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "..."
+}
+
+// firstLine 取首行并限制长度，YAML 解析错误往往带多行上下文。
+func firstLine(s string) string {
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	return truncate(s, 100)
 }

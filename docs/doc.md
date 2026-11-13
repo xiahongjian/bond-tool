@@ -68,7 +68,7 @@ ifcfg 的 `BONDING_OPTS` 与 netplan 的 `parameters.mode` 写法不同（数字
 
 ## 配置格式对照
 
-| 维度 | CentOS 7 | Ubuntu 20.04 / 22.04 |
+| 维度 | CentOS 7 | Ubuntu 20.04 – 26.04 |
 |---|---|---|
 | 文件 | `/etc/sysconfig/network-scripts/ifcfg-bond0`、`ifcfg-<成员口>` | `/etc/netplan/60-bond-bond0.yaml` |
 | 权限 | 0644 | 0600 |

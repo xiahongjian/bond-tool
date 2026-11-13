@@ -50,8 +50,9 @@ func (l *listModel) Current() *listItem {
 	return &l.items[l.cursor]
 }
 
-// View 渲染列表，maxRows 控制可视行数并自动滚动。
-func (l *listModel) View(maxRows int) string {
+// View 渲染列表。width 用于计算说明列，maxRows 控制可视行数并自动滚动。
+// 行结构与主菜单一致：色条列 + 可选勾选列 + 定宽标题列 + 说明列。
+func (l *listModel) View(width, maxRows int) string {
 	if len(l.items) == 0 {
 		return colors.MutedStyle.Render("  （没有可选项）")
 	}
@@ -73,39 +74,60 @@ func (l *listModel) View(maxRows int) string {
 		end = len(l.items)
 	}
 
+	labelWidth := 0
+	for _, item := range l.items {
+		if w := lipgloss.Width(item.Label); w > labelWidth {
+			labelWidth = w
+		}
+	}
+	showDesc := width >= 60
+
 	var b strings.Builder
 	for i := l.offset; i < end; i++ {
 		item := l.items[i]
-		marker := "   "
+		selected := i == l.cursor
+
+		bar := "  "
+		if selected {
+			bar = colors.BarStyle.Render("▌") + " "
+		}
+
+		check := ""
 		if item.Check {
 			if item.Selected {
-				marker = " [✓]"
+				check = colors.AccentStyle.Render("[✓]") + " "
 			} else {
-				marker = " [ ]"
+				check = colors.FaintStyle.Render("[ ]") + " "
 			}
 		}
 
-		text := item.Label
-		if item.Badge != "" {
-			text += "  " + colors.MutedStyle.Render(item.Badge)
-		}
-		if item.Desc != "" {
-			text += "  " + colors.MenuDescStyle.Render(item.Desc)
+		label := padRight(item.Label, labelWidth)
+		switch {
+		case selected && item.Danger:
+			label = colors.MenuDangerStyle.Bold(true).Render(label)
+		case selected:
+			label = colors.SelectedItemStyle.Render(label)
+		case item.Danger:
+			label = colors.MenuDangerStyle.Render(label)
+		case item.Selected:
+			label = colors.SuccessStyle.Render(label)
+		default:
+			label = colors.NormalItemStyle.Render(label)
 		}
 
-		if i == l.cursor {
-			b.WriteString(colors.HighlightStyle.Render(" ▸"+marker+" "+item.Label+"  "+item.Badge) + "\n")
-			continue
+		line := " " + bar + check + label
+		if item.Badge != "" {
+			line += "  " + colors.MutedStyle.Render(item.Badge)
 		}
-		switch {
-		case item.Danger:
-			b.WriteString("  " + marker + " " + colors.MenuDangerStyle.Render(item.Label) + "\n")
-		case item.Selected:
-			b.WriteString("  " + marker + " " + colors.SelectedItemStyle.Render(item.Label) + "\n")
-		default:
-			b.WriteString("  " + marker + " " + colors.NormalItemStyle.Render(text) + "\n")
+		if showDesc && item.Desc != "" {
+			descWidth := width - lipgloss.Width(line) - 2
+			if descWidth >= 10 {
+				line += "  " + colors.MenuDescStyle.Render(padRight(truncateRunes(item.Desc, descWidth), descWidth))
+			}
 		}
+		b.WriteString(line + "\n")
 	}
+
 	if len(l.items) > maxRows {
 		b.WriteString(colors.MutedStyle.Render(fmt.Sprintf("  … 共 %d 项，当前 %d/%d", len(l.items), l.cursor+1, len(l.items))) + "\n")
 	}
@@ -183,7 +205,7 @@ func renderScroll(lines []string, offset, height int) string {
 	return strings.Join(lines[offset:end], "\n")
 }
 
-// padRight 按 rune 宽度补齐空格，避免中文串导致列错位。
+// padRight 按显示宽度补齐空格，避免中文串导致列错位。
 func padRight(s string, width int) string {
 	w := lipgloss.Width(s)
 	if w >= width {
@@ -205,28 +227,37 @@ func truncateRunes(s string, width int) string {
 }
 
 // renderTable 渲染简单表格，cursor 指定高亮行（-1 表示不高亮）。
+// 表头为灰阶加粗 + 细横线，选中行用左侧色条标记，不使用反色块。
 func renderTable(headers []string, rows [][]string, widths []int, cursor int) string {
-	var b strings.Builder
+	total := 2
+	for _, w := range widths {
+		total += w + 2
+	}
+
 	var head strings.Builder
 	head.WriteString("  ")
 	for i, h := range headers {
 		head.WriteString(" " + padRight(h, widths[i]) + " ")
 	}
+
+	var b strings.Builder
 	b.WriteString(colors.TableHeaderStyle.Render(head.String()) + "\n")
+	b.WriteString(colors.RuleStyle.Render(strings.Repeat("─", total)) + "\n")
 
 	for rowIndex, row := range rows {
-		var line strings.Builder
 		marker := "  "
 		if rowIndex == cursor {
-			marker = "▸ "
+			marker = colors.BarStyle.Render("▌") + " "
 		}
+
+		var line strings.Builder
 		line.WriteString(marker)
 		for i, cell := range row {
-			line.WriteString(" " + padRight(truncateRunes(cell, widths[i]), widths[i]) + " ")
-		}
-		if rowIndex == cursor {
-			b.WriteString(colors.HighlightStyle.Render(line.String()) + "\n")
-			continue
+			text := padRight(truncateRunes(cell, widths[i]), widths[i])
+			if i == 0 && rowIndex == cursor {
+				text = colors.SelectedItemStyle.Render(text)
+			}
+			line.WriteString(" " + text + " ")
 		}
 		b.WriteString(line.String() + "\n")
 	}

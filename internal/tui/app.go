@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"bond-tool/colors"
 	"bond-tool/internal/backup"
@@ -16,6 +17,9 @@ import (
 	"bond-tool/internal/runner"
 	"bond-tool/internal/version"
 )
+
+// headerLines 是标题栏占用的行数（品牌行 + 分隔线）。
+const headerLines = 2
 
 // Deps 是界面运行所需的依赖。
 type Deps struct {
@@ -93,15 +97,97 @@ func (m *appModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *appModel) View() string {
-	bodyHeight := m.height - 2
+	bodyHeight := m.height - headerLines - 1
 	if bodyHeight < 5 {
 		bodyHeight = 5
 	}
-	header := colors.HeaderStyle.Render(fmt.Sprintf(" bond-tool v%s  │  %s  │  %s ",
-		version.Version, m.deps.Distro.DisplayName(), userLabel()))
-	body := m.top().View(m.width, bodyHeight)
-	footer := colors.HelpStyle.Render(" " + m.top().Help())
-	return header + "\n" + body + "\n" + footer
+
+	body := fitHeight(m.top().View(m.width, bodyHeight), bodyHeight)
+	footer := renderHelp(m.top().Help())
+	return m.renderHeader() + "\n" + body + "\n" + footer
+}
+
+// renderHeader 渲染两行标题栏：品牌与元信息 + 一条细分隔线。
+func (m *appModel) renderHeader() string {
+	width := m.width
+	if width < 24 {
+		width = 24
+	}
+
+	brand := colors.HeaderStyle.Render("bond-tool") + " " + colors.FaintStyle.Render("v"+version.Version)
+	meta := m.deps.Distro.DisplayName() + " · " + userLabel()
+	right := colors.MutedStyle.Render(meta)
+
+	gap := width - lipgloss.Width(brand) - lipgloss.Width(right) - 2
+	if gap < 1 {
+		// 窄终端优先保留品牌，元信息按剩余宽度截断。
+		avail := width - lipgloss.Width(brand) - 3
+		if avail < 6 {
+			return " " + brand + "\n" + colors.RuleStyle.Render(strings.Repeat("─", width))
+		}
+		right = colors.MutedStyle.Render(truncateRunes(meta, avail))
+		gap = 1
+	}
+
+	line1 := " " + brand + strings.Repeat(" ", gap) + right + " "
+	line2 := colors.RuleStyle.Render(strings.Repeat("─", width))
+	return line1 + "\n" + line2
+}
+
+// renderHelp 把帮助文本渲染为「按键主色 + 说明灰色」的形式。
+// 约定：以两个及以上空格分隔条目，每个条目的首个词是按键名。
+func renderHelp(text string) string {
+	parts := splitHelpSegments(text)
+	rendered := make([]string, 0, len(parts))
+	for _, part := range parts {
+		key, rest, found := strings.Cut(part, " ")
+		if !found || strings.TrimSpace(rest) == "" {
+			rendered = append(rendered, colors.AccentStyle.Render(key))
+			continue
+		}
+		rendered = append(rendered, colors.AccentStyle.Render(key)+" "+colors.MutedStyle.Render(rest))
+	}
+	return " " + strings.Join(rendered, colors.FaintStyle.Render("  ·  "))
+}
+
+// splitHelpSegments 按连续两个以上空格切分帮助文本。
+func splitHelpSegments(text string) []string {
+	var (
+		parts []string
+		cur   strings.Builder
+	)
+	spaces := 0
+	for _, r := range text {
+		if r == ' ' {
+			spaces++
+			continue
+		}
+		switch {
+		case spaces >= 2 && cur.Len() > 0:
+			parts = append(parts, strings.TrimSpace(cur.String()))
+			cur.Reset()
+		case spaces == 1 && cur.Len() > 0:
+			cur.WriteByte(' ')
+		}
+		spaces = 0
+		cur.WriteRune(r)
+	}
+	if strings.TrimSpace(cur.String()) != "" {
+		parts = append(parts, strings.TrimSpace(cur.String()))
+	}
+	return parts
+}
+
+// fitHeight 把渲染结果补齐或截断到指定行数，保证底栏固定在底部。
+func fitHeight(s string, height int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > height {
+		lines = lines[:height]
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
 }
 
 func userLabel() string {
@@ -158,35 +244,86 @@ func (p *menuPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 		if p.cursor < len(p.items)-1 {
 			p.cursor++
 		}
-	case "enter":
-		item := p.items[p.cursor]
-		if item.open == nil {
-			return p, tea.Quit
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
+		// 数字键直达：跳转到对应项并立即进入。
+		index := int(key.String()[0] - '1')
+		if index < len(p.items) {
+			p.cursor = index
+			return p, p.open()
 		}
-		return p, navigate(item.open(p.deps))
+	case "enter":
+		return p, p.open()
 	}
 	return p, nil
 }
 
+// open 进入当前选中项。
+func (p *menuPage) open() tea.Cmd {
+	item := p.items[p.cursor]
+	if item.open == nil {
+		return tea.Quit
+	}
+	return navigate(item.open(p.deps))
+}
+
 func (p *menuPage) View(width, height int) string {
 	var b strings.Builder
-	b.WriteString(colors.TitleStyle.Render("请选择操作") + "\n\n")
+	b.WriteString(" " + colors.TitleStyle.Render("请选择操作") + "\n\n")
+
+	titleWidth := 0
+	for _, item := range p.items {
+		if w := lipgloss.Width(item.title); w > titleWidth {
+			titleWidth = w
+		}
+	}
+	// 窄终端隐藏说明列，避免折行破坏布局。
+	showDesc := width >= 60
+
 	for i, item := range p.items {
-		label := item.title
-		if item.danger {
-			label = colors.MenuDangerStyle.Render(label)
-		} else {
-			label = colors.NormalItemStyle.Render(label)
-		}
-		line := fmt.Sprintf("  %s  %s", label, colors.MenuDescStyle.Render(item.desc))
-		if i == p.cursor {
-			line = colors.HighlightStyle.Render(fmt.Sprintf(" ▸ %-12s %s", item.title, item.desc))
-		}
-		b.WriteString(line + "\n")
+		b.WriteString(renderMenuRow(i, item, i == p.cursor, titleWidth, width, showDesc))
+		b.WriteString("\n")
 	}
 	return b.String()
 }
 
+// renderMenuRow 渲染一行菜单：色条列 + 序号列 + 定宽标题列 + 说明列。
+// 无论是否选中，各列宽度都保持一致，光标移动时文字不会位移。
+func renderMenuRow(index int, item menuItem, selected bool, titleWidth, width int, showDesc bool) string {
+	bar := "  "
+	if selected {
+		bar = colors.BarStyle.Render("▌") + " "
+	}
+
+	num := colors.FaintStyle.Render(fmt.Sprintf("%d", index+1))
+	if selected {
+		num = colors.AccentStyle.Render(fmt.Sprintf("%d", index+1))
+	}
+
+	title := padRight(item.title, titleWidth)
+	switch {
+	case selected && item.danger:
+		title = colors.MenuDangerStyle.Bold(true).Render(title)
+	case selected:
+		title = colors.SelectedItemStyle.Render(title)
+	case item.danger:
+		title = colors.MenuDangerStyle.Render(title)
+	default:
+		title = colors.NormalItemStyle.Render(title)
+	}
+
+	line := " " + bar + num + "  " + title
+	if !showDesc {
+		return line
+	}
+
+	descWidth := width - lipgloss.Width(line) - 2
+	if descWidth < 10 {
+		return line
+	}
+	desc := padRight(truncateRunes(item.desc, descWidth), descWidth)
+	return line + "  " + colors.MenuDescStyle.Render(desc)
+}
+
 func (p *menuPage) Help() string {
-	return "↑/↓ 或 j/k 移动    enter 进入    q 退出"
+	return "↑/↓ 或 j/k 移动    enter 或 1-6 选择    q 退出"
 }

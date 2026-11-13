@@ -123,11 +123,13 @@ func (p *statusPage) View(width, height int) string {
 		b.WriteString(colors.MutedStyle.Render("成员口: "+slaveNames(p.bonds[p.cursor].Slaves)) + "\n")
 	} else {
 		for i, bond := range p.bonds {
+			bar := "  "
 			style := colors.NormalItemStyle
 			if i == p.cursor {
-				style = colors.HighlightStyle
+				bar = colors.BarStyle.Render("▌") + " "
+				style = colors.SelectedItemStyle
 			}
-			b.WriteString(style.Render(fmt.Sprintf("%s %s %s", bond.Name, bond.ModeName, bond.MIIStatus)) + "\n")
+			b.WriteString(" " + bar + style.Render(fmt.Sprintf("%s %s %s", bond.Name, bond.ModeName, bond.MIIStatus)) + "\n")
 		}
 	}
 	return b.String()

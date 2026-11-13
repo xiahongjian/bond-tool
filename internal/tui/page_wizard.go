@@ -738,10 +738,10 @@ func (w *wizardPage) View(width, height int) string {
 		b.WriteString(colors.MutedStyle.Render("允许字母、数字、下划线、点和连字符，最长 15 个字符") + "\n")
 	case wizSlaves:
 		b.WriteString(colors.TitleStyle.Render("选择成员网口（至少两个）") + "\n\n")
-		b.WriteString(w.nics.View(maxInt(height-7, 3)))
+		b.WriteString(w.nics.View(width, maxInt(height-7, 3)))
 	case wizMode:
 		b.WriteString(colors.TitleStyle.Render("选择 Bond 工作模式") + "\n\n")
-		b.WriteString(w.modes.View(len(w.modes.items)))
+		b.WriteString(w.modes.View(width, len(w.modes.items)))
 		if info := model.Modes[w.modes.Selected()]; info.UseCase != "" {
 			b.WriteString("\n" + colors.StepStyle.Render("说明: ") + colors.MutedStyle.Render(info.UseCase) + "\n")
 		}
@@ -775,14 +775,14 @@ func (w *wizardPage) renderSteps() string {
 		label := fmt.Sprintf("%d %s", i+1, name)
 		switch {
 		case idx == w.step:
-			parts = append(parts, colors.HighlightStyle.Render(" "+label+" "))
+			parts = append(parts, colors.BarStyle.Render("▌")+" "+colors.SelectedItemStyle.Render(label))
 		case idx < w.step:
-			parts = append(parts, colors.SuccessStyle.Render(label))
+			parts = append(parts, colors.SuccessStyle.Render("✓ "+label))
 		default:
 			parts = append(parts, colors.MutedStyle.Render(label))
 		}
 	}
-	return colors.StepStyle.Render("步骤 ") + strings.Join(parts, colors.MutedStyle.Render(" → "))
+	return colors.StepStyle.Render("步骤 ") + strings.Join(parts, colors.FaintStyle.Render("  →  "))
 }
 
 func (w *wizardPage) renderAdvanced() string {

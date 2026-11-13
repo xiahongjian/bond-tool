@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 
 	"bond-tool/internal/backup"
 	"bond-tool/internal/distro"
@@ -351,5 +352,146 @@ func TestSplitList(t *testing.T) {
 	got := splitList("8.8.8.8, 1.1.1.1; 114.114.114.114")
 	if len(got) != 3 || got[0] != "8.8.8.8" || got[2] != "114.114.114.114" {
 		t.Fatalf("splitList = %v", got)
+	}
+}
+
+// 菜单每行必须等宽，保证中文、英文混排时光标移动不引起文字位移。
+func TestMenuRowsAligned(t *testing.T) {
+	deps := buildEnv(t)
+	page := newMenuPage(deps)
+	const width = 100
+
+	lines := strings.Split(strings.TrimRight(page.View(width, 20), "\n"), "\n")
+	if len(lines) != len(page.items)+2 {
+		t.Fatalf("菜单应有 %d 行（标题+空行+%d 项），实际 %d", len(page.items)+2, len(page.items), len(lines))
+	}
+
+	for i, line := range lines[2:] {
+		if got := lipgloss.Width(line); got != width {
+			t.Errorf("第 %d 项宽度 %d，期望 %d：%q", i+1, got, width, line)
+		}
+	}
+}
+
+// 窄终端隐藏说明列后，各行仍需保持左对齐的相同前缀。
+func TestMenuRowsNarrowTerminal(t *testing.T) {
+	deps := buildEnv(t)
+	page := newMenuPage(deps)
+
+	lines := strings.Split(strings.TrimRight(page.View(40, 20), "\n"), "\n")
+	for i, line := range lines[2:] {
+		if strings.Contains(line, "选择一个或多个物理网口") {
+			t.Errorf("窄终端不应渲染说明列：第 %d 行 %q", i+1, line)
+		}
+		if got := lipgloss.Width(line); got > 40 {
+			t.Errorf("第 %d 行宽度 %d 超过终端宽度", i+1, got)
+		}
+	}
+}
+
+// 选中项只用一个左侧色条标记。
+func TestMenuSingleSelectionBar(t *testing.T) {
+	deps := buildEnv(t)
+	page := newMenuPage(deps)
+
+	view := page.View(100, 20)
+	if got := strings.Count(view, "▌"); got != 1 {
+		t.Fatalf("应只有一个选中色条，实际 %d", got)
+	}
+	if !strings.Contains(view, "▌ 1") {
+		t.Errorf("首项选中时色条应与序号相邻：\n%s", view)
+	}
+
+	page.cursor = 2
+	view = page.View(100, 20)
+	if got := strings.Count(view, "▌"); got != 1 {
+		t.Fatalf("移动后仍应只有一个色条，实际 %d", got)
+	}
+	if !strings.Contains(view, "▌ 3") {
+		t.Errorf("第三项选中时色条应与序号相邻：\n%s", view)
+	}
+}
+
+// 数字键 1-6 直达对应功能。
+func TestMenuNumberShortcut(t *testing.T) {
+	deps := buildEnv(t)
+	app := New(deps).(*appModel)
+	app.width, app.height = 100, 30
+
+	msg := app.apply(key("3"))()
+	nav, ok := msg.(navigateMsg)
+	if !ok {
+		t.Fatalf("应按压入页面消息，实际 %T", msg)
+	}
+	if _, ok := nav.page.(*deletePage); !ok {
+		t.Fatalf("数字 3 应进入删除页，实际 %T", nav.page)
+	}
+
+	quit := app.apply(key("6"))()
+	if _, ok := quit.(tea.QuitMsg); !ok {
+		t.Fatalf("数字 6 应退出，实际 %T", quit)
+	}
+
+	// 超出条目数的数字键不应产生动作。
+	if cmd := app.apply(key("9")); cmd != nil {
+		t.Errorf("数字 9 无对应项，不应返回命令")
+	}
+}
+
+// 界面总行数必须等于终端高度，底栏才能固定在底部。
+func TestViewFitsTerminalHeight(t *testing.T) {
+	deps := buildEnv(t)
+	app := New(deps).(*appModel)
+
+	for _, height := range []int{12, 24, 40} {
+		app.width, app.height = 100, height
+		got := app.View()
+		if lines := strings.Count(got, "\n") + 1; lines != height {
+			t.Errorf("height=%d 时渲染 %d 行", height, lines)
+		}
+	}
+}
+
+// 列表的光标行不能丢掉说明文字（旧实现只输出标题）。
+func TestListKeepsDescOnCursor(t *testing.T) {
+	list := &listModel{items: []listItem{
+		{Label: "enp1s0", Desc: "已连接 1000 Mbps e1000", Check: true},
+		{Label: "enp2s0", Desc: "未连接 未知速率 e1000", Check: true},
+	}}
+
+	lines := strings.Split(strings.TrimRight(list.View(120, 5), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("应有 2 行，实际 %d", len(lines))
+	}
+	if !strings.Contains(lines[0], "已连接 1000 Mbps") {
+		t.Errorf("光标行丢失说明文字: %q", lines[0])
+	}
+	if !strings.Contains(lines[1], "未连接 未知速率") {
+		t.Errorf("非光标行丢失说明文字: %q", lines[1])
+	}
+	if strings.Count(strings.Join(lines, "\n"), "▌") != 1 {
+		t.Error("列表中应只有一个色条")
+	}
+}
+
+func TestSplitHelpSegments(t *testing.T) {
+	got := splitHelpSegments("↑/↓ 或 j/k 移动    enter 或 1-6 选择    q 退出")
+	want := []string{"↑/↓ 或 j/k 移动", "enter 或 1-6 选择", "q 退出"}
+	if len(got) != len(want) {
+		t.Fatalf("分段数 %d，期望 %d：%v", len(got), len(want), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("第 %d 段 %q，期望 %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestFitHeight(t *testing.T) {
+	if got := fitHeight("a\nb", 4); got != "a\nb\n\n" {
+		t.Fatalf("补齐结果不符: %q", got)
+	}
+	if got := fitHeight("a\nb\nc", 2); got != "a\nb" {
+		t.Fatalf("截断结果不符: %q", got)
 	}
 }

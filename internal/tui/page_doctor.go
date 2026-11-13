@@ -141,12 +141,14 @@ func (p *doctorPage) View(width, height int) string {
 
 	for i, c := range p.checks {
 		marker := statusStyled(c.Status)
+		prefix := "   "
+		title := c.Title
 		if i == p.cursor {
-			b.WriteString(colors.HighlightStyle.Render(" ▸ "+c.Title+"  ") + marker + "\n")
-		} else {
-			b.WriteString(fmt.Sprintf("   %s %s\n", marker, c.Title))
+			prefix = " " + colors.BarStyle.Render("▌") + " "
+			title = colors.SelectedItemStyle.Render(c.Title)
 		}
-		b.WriteString(fmt.Sprintf("       %s\n", colors.MutedStyle.Render(truncateRunes(c.Message, maxInt(width-10, 30)))))
+		b.WriteString(prefix + marker + " " + title + "\n")
+		b.WriteString("       " + colors.MutedStyle.Render(truncateRunes(c.Message, maxInt(width-10, 30))) + "\n")
 	}
 	return b.String()
 }

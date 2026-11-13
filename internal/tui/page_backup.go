@@ -218,12 +218,16 @@ func (p *backupPage) View(width, height int) string {
 	end := minInt(start+maxRows, len(p.manifests))
 	for i := start; i < end; i++ {
 		m := p.manifests[i]
-		line := fmt.Sprintf("%s  %-8s %-8s %s  %s",
-			m.CreatedAt.Format("2006-01-02 15:04:05"), m.Operation, m.BondName, m.Mode, resultLabel(m.Result))
+		head := fmt.Sprintf("%s  %s  %s  %s",
+			m.CreatedAt.Format("2006-01-02 15:04:05"),
+			padRight(m.Operation, 8),
+			padRight(m.BondName, 10),
+			padRight(m.Mode, 12))
+		result := resultLabel(m.Result)
 		if i == p.cursor {
-			b.WriteString(colors.HighlightStyle.Render(" ▸ "+line) + "\n")
+			b.WriteString(" " + colors.BarStyle.Render("▌") + " " + colors.SelectedItemStyle.Render(head) + "  " + result + "\n")
 		} else {
-			b.WriteString("   " + colors.MutedStyle.Render(line) + "\n")
+			b.WriteString("   " + colors.MutedStyle.Render(head) + "  " + result + "\n")
 		}
 	}
 	return b.String()

@@ -192,7 +192,7 @@ func (p *deletePage) View(width, height int) string {
 	if p.err != nil {
 		b.WriteString(renderError(p.err))
 	}
-	b.WriteString(p.list.View(maxInt(height-6, 3)))
+	b.WriteString(p.list.View(width, maxInt(height-6, 3)))
 	return b.String()
 }
 

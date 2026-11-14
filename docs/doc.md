@@ -123,6 +123,14 @@ Ubuntu 侧刻意使用 `to: 0.0.0.0/0` 而不是 `to: default`，
 
 渲染断言测试（`internal/tui/app_test.go`）覆盖：菜单每行等宽、选中行只有一个色条、数字键 1-6 直达、总行数等于终端高度、列表光标行保留说明文字。
 
+## 发布产物
+
+发布包由 `scripts/release.sh` 生成（`make release` 只是转发）。脚本按「解析版本 → 清理 staging → 交叉编译 → 组装 → 归档 → 校验和 → 运行时验证」顺序执行，任一步失败即中止，不产生半成品包。
+
+包内目录按固定结构组织：可执行文件、`README.md`、`LICENSE`、`docs/`（架构与故障排查）、`examples/`（CentOS ifcfg 与 Ubuntu netplan 样例）。归档在 `dist/` 下，附带 `SHA256SUMS`。
+
+版本号注入依赖 `internal/version.Version` 是**变量**（`const` 无法被 `-ldflags -X` 覆盖），脚本把 `git describe` 的结果去 `v` 前缀后写入二进制，包名则保留 `v` 前缀。
+
 ## 可测试性
 
 - `distro.Paths.Root` 非空时，所有读写都会映射到临时目录，因此在 Windows 开发机上也能跑完整的写盘、备份、回滚测试。

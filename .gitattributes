@@ -1,0 +1,8 @@
+# 统一换行，保证脚本在 Windows 检出后仍可直接用 bash 执行，
+# 同时避免 golden 文件因 CRLF 导致渲染测试失败。
+* text=auto
+
+*.sh text eol=lf
+Makefile text eol=lf
+docs/examples/** text eol=lf
+internal/render/testdata/** text eol=lf

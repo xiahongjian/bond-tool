@@ -110,6 +110,93 @@ ssh root@host 'install -m 0755 /tmp/bond-tool /usr/local/bin/bond-tool'
 
 无 CGO、无运行时依赖，单个二进制即可直接运行。
 
+## 发布与打包
+
+一条命令产出可直接分发的发布包（linux/amd64）：
+
+```bash
+make release
+```
+
+没有 `make` 的环境（例如 Windows）直接调用脚本，效果完全一致：
+
+```bash
+bash scripts/release.sh
+```
+
+### 依赖
+
+| 工具 | 用途 | 是否必需 |
+|---|---|---|
+| Go 1.25.1+ | 交叉编译 | 必需 |
+| bash | 运行打包脚本 | 必需 |
+| tar / gzip | 归档 | 必需 |
+| `sha256sum` 或 `shasum` | 生成校验和 | 必需 |
+| git | 解析版本号与归档时间戳 | 可选，缺失时回退源码版本 |
+
+Windows 建议在 WSL 或 Git Bash 中执行；未安装 `make` 时用 `bash scripts/release.sh`。
+
+### 常用命令
+
+| 命令 | 说明 |
+|---|---|
+| `make release` | 打包 |
+| `make release VERSION=v2.1.0` | 手工指定版本 |
+| `make release-dry` | 只打印版本、包名、文件清单与编译命令，不写任何文件 |
+| `bash scripts/release.sh --keep-staging` | 打包后保留 staging 目录，便于排查 |
+| `make check` | `gofmt` 校验 + `go vet` + `go test` |
+| `make clean` | 删除 `dist/` |
+
+### 版本号规则
+
+二进制内版本**不带** `v`，包名**带** `v`，避免 `bond-tool version` 的输出因构建来源不同而不一致。
+
+| 场景 | 包名版本 | 二进制内版本 |
+|---|---|---|
+| `--version v2.1.0` 或 `VERSION=v2.1.0` | `v2.1.0` | `2.1.0` |
+| 当前提交正好在 tag 上且工作区干净 | `v2.0.0` | `2.0.0` |
+| 工作区有未提交改动 | `v2.0.0-dirty` | `2.0.0-dirty` |
+| tag 之后还有提交 | `v2.0.0-3-gabc1234` | `2.0.0-3-gabc1234` |
+| 仓库没有任何 tag | `v0.0.0-dev+gabc1234` | `0.0.0-dev+gabc1234` |
+| 无 git | 源码默认值 `2.0.0` | `2.0.0` |
+
+解析优先级：`--version` > `VERSION` 环境变量 > 精确 tag > `git describe` > 源码默认值。
+
+### 产物结构
+
+```text
+dist/
+├── bond-tool-v2.0.0-linux-amd64.tar.gz
+└── SHA256SUMS                     # <sha256>  bond-tool-v2.0.0-linux-amd64.tar.gz
+```
+
+包内结构：
+
+```text
+bond-tool-v2.0.0-linux-amd64/
+├── bond-tool                      # 0755
+├── README.md
+├── LICENSE                        # MIT
+├── docs/
+│   ├── doc.md
+│   └── troubleshooting.md
+└── examples/
+    ├── ifcfg-bond0                # CentOS 7 Bond 主配置
+    ├── ifcfg-enp1s0               # CentOS 7 成员口配置
+    └── 60-bond-bond0.yaml         # Ubuntu netplan 配置
+```
+
+### 校验与安装
+
+```bash
+cd dist
+sha256sum -c SHA256SUMS              # macOS 用 shasum -a 256 -c SHA256SUMS
+tar -xzf bond-tool-v2.0.0-linux-amd64.tar.gz
+sudo install -m 0755 bond-tool-v2.0.0-linux-amd64/bond-tool /usr/local/bin/
+```
+
+打包脚本在 Linux/amd64 宿主上会自动解包运行 `bond-tool version` 校验版本号；其它宿主跳过并给出提示。检测到 GNU tar 时使用固定 mtime/属主/排序，同一提交重复打包可得到一致的归档。
+
 ## 快速开始
 
 ```bash

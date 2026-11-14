@@ -1,0 +1,38 @@
+# Ubuntu 20.04 / 22.04 / 24.04 / 26.04 netplan Bond 样例
+# 放置路径：/etc/netplan/60-bond-bond0.yaml
+# 文件权限必须是 0600，否则 netplan apply 会告警
+#
+# 60- 前缀保证覆盖 50-cloud-init.yaml 等低序号文件中同名网口的声明
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    enp1s0: {}
+    enp2s0: {}
+  bonds:
+    bond0:
+      interfaces:
+        - enp1s0
+        - enp2s0
+      parameters:
+        # mode 可选：balance-rr | active-backup | balance-xor | broadcast
+        #           802.3ad | balance-tlb | balance-alb
+        mode: 802.3ad
+        mii-monitor-interval: 100
+        # 以下两项仅在 802.3ad 下有效
+        lacp-rate: fast
+        transmit-hash-policy: layer3+4
+        up-delay: 200
+      addresses:
+        - 192.168.1.10/24
+      # 默认路由使用 0.0.0.0/0 而非 default，兼容 netplan 0.99
+      routes:
+        - to: 0.0.0.0/0
+          via: 192.168.1.1
+      nameservers:
+        addresses:
+          - 8.8.8.8
+          - 1.1.1.1
+
+# 改用 DHCP 时，把 addresses / routes / nameservers 换成：
+#       dhcp4: true

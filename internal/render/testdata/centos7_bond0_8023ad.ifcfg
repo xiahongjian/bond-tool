@@ -1,0 +1,12 @@
+DEVICE=bond0
+TYPE=Bond
+BONDING_MASTER=yes
+ONBOOT=yes
+BONDING_OPTS="mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4 updelay=200"
+NM_CONTROLLED=no
+BOOTPROTO=static
+IPADDR=192.168.1.10
+PREFIX=24
+GATEWAY=192.168.1.1
+DNS1=8.8.8.8
+DNS2=1.1.1.1

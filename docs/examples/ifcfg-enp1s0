@@ -1,0 +1,13 @@
+# CentOS 7 成员口配置样例
+# 放置路径：/etc/sysconfig/network-scripts/ifcfg-enp1s0
+# 文件权限：0644
+#
+# 每个成员口一个文件，DEVICE 与实际网口名一致；
+# MASTER 指向 Bond 主接口，SLAVE=yes 表示从属于 Bond。
+DEVICE=enp1s0
+TYPE=Ethernet
+BOOTPROTO=none
+ONBOOT=yes
+MASTER=bond0
+SLAVE=yes
+NM_CONTROLLED=no

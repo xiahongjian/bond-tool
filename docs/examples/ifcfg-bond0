@@ -1,0 +1,24 @@
+# CentOS 7 Bond 主配置样例（bond-tool 生成结果的注释版）
+# 放置路径：/etc/sysconfig/network-scripts/ifcfg-bond0
+# 文件权限：0644
+#
+# mode 可选：balance-rr | active-backup | balance-xor | broadcast
+#           802.3ad | balance-tlb | balance-alb
+# 仅 802.3ad 生效：lacp_rate=slow|fast、xmit_hash_policy=layer2|layer2+3|layer3+4
+# 仅 active-backup 生效：primary=<成员口名称>
+# miimon 为链路检测间隔（毫秒），0 表示关闭
+DEVICE=bond0
+TYPE=Bond
+BONDING_MASTER=yes
+ONBOOT=yes
+BONDING_OPTS="mode=802.3ad miimon=100 lacp_rate=fast xmit_hash_policy=layer3+4 updelay=200"
+# CentOS 7 建议关闭 NetworkManager 接管，避免与 network-scripts 冲突
+NM_CONTROLLED=no
+
+# 静态地址示例；改用 DHCP 时写成 BOOTPROTO=dhcp 并删除 IPADDR/PREFIX/GATEWAY/DNS*
+BOOTPROTO=static
+IPADDR=192.168.1.10
+PREFIX=24
+GATEWAY=192.168.1.1
+DNS1=8.8.8.8
+DNS2=1.1.1.1

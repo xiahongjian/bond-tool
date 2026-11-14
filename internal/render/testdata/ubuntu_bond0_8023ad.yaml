@@ -1,0 +1,27 @@
+# 由 bond-tool 生成，请勿手工编辑。
+network:
+  version: 2
+  renderer: networkd
+  ethernets:
+    enp1s0: {}
+    enp2s0: {}
+  bonds:
+    bond0:
+      interfaces:
+        - enp1s0
+        - enp2s0
+      parameters:
+        mode: 802.3ad
+        mii-monitor-interval: 100
+        lacp-rate: fast
+        transmit-hash-policy: layer3+4
+        up-delay: 200
+      addresses:
+        - 192.168.1.10/24
+      routes:
+        - to: 0.0.0.0/0
+          via: 192.168.1.1
+      nameservers:
+        addresses:
+          - 8.8.8.8
+          - 1.1.1.1

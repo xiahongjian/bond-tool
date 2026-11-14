@@ -137,6 +137,19 @@ func Execute(ctx context.Context, deps Deps, plan *Plan, opts Options) (res Resu
 		return res, nil
 	}
 
+	// 删除操作需要先清理内核设备：systemctl restart network 只按 ifcfg
+	// 处理接口，不会移除已由 bonding 驱动创建的 netdevice。
+	if len(plan.RemoveCmds) > 0 {
+		out, rmErr := runTolerantCommands(ctx, deps, plan.RemoveCmds, precheckTimeout)
+		if strings.TrimSpace(out) != "" {
+			res.Output = strings.TrimSpace(res.Output + "\n" + out)
+		}
+		if rmErr != nil {
+			return rollback(deps, plan, res, fmt.Errorf("清理内核 Bond 设备失败: %w", rmErr), false)
+		}
+		logf(deps.Logger, slog.LevelInfo, "已清理内核 Bond 设备", "bond", plan.Config.Name)
+	}
+
 	output, err := runCommands(ctx, deps, plan.ApplyCmds, applyTimeout)
 	res.Output = strings.TrimSpace(res.Output + "\n" + output)
 	if err != nil {
@@ -194,6 +207,57 @@ func runCommands(ctx context.Context, deps Deps, cmds [][]string, timeout time.D
 	return strings.Join(outputs, "\n"), nil
 }
 
+// notFoundMarkers 是「设备本来就不存在」的典型错误输出。
+var notFoundMarkers = []string{
+	"Cannot find device",
+	"does not exist",
+	"No such device",
+}
+
+// runTolerantCommands 执行清理类命令：设备不存在视为成功，其余错误立即返回。
+func runTolerantCommands(ctx context.Context, deps Deps, cmds [][]string, timeout time.Duration) (string, error) {
+	if deps.Runner == nil {
+		return "", errors.New("缺少命令执行器")
+	}
+	var outputs []string
+	for _, cmd := range cmds {
+		if len(cmd) == 0 {
+			continue
+		}
+		res, err := deps.Runner.Run(ctx, timeout, cmd[0], cmd[1:]...)
+		if out := res.Combined(); out != "" {
+			outputs = append(outputs, out)
+		}
+		if err == nil {
+			continue
+		}
+		if isNotFoundError(res.Combined()) {
+			// 设备已经不存在，无需再删。
+			continue
+		}
+		return strings.Join(outputs, "\n"), err
+	}
+	return strings.Join(outputs, "\n"), nil
+}
+
+func isNotFoundError(output string) bool {
+	for _, marker := range notFoundMarkers {
+		if strings.Contains(output, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// bondStillPresentError 生成删除后设备仍存在的错误，附可操作的排查指引。
+func bondStillPresentError(name string) error {
+	return fmt.Errorf("配置已删除，但内核中的 Bond 接口 %s 仍然存在。\n"+
+		"删除 ifcfg/netplan 配置不会移除已创建的网络设备，请手工清理：\n"+
+		"  ip link set %s down && ip link del %s\n"+
+		"若删除后设备立刻重新出现，请检查 /etc/modprobe.d/*.conf 中的 "+
+		"options bonding max_bonds（大于 0 时模块加载会自动创建 bond0..N-1）", name, name, name)
+}
+
 // verifyBond 轮询 /proc/net/bonding，确认接口已按预期出现或消失。
 func verifyBond(ctx context.Context, paths distro.Paths, name string, expectPresent bool) error {
 	path := filepath.Join(paths.HostProcBonding(), name)
@@ -208,7 +272,7 @@ func verifyBond(ctx context.Context, paths distro.Paths, name string, expectPres
 			if expectPresent {
 				return fmt.Errorf("配置已写入，但 Bond 接口 %s 未生效（%s 不存在），请检查 %s", name, path, paths.ProcBonding())
 			}
-			return fmt.Errorf("配置已删除，但 Bond 接口 %s 仍然存在，请检查网络服务状态", name)
+			return bondStillPresentError(name)
 		}
 		select {
 		case <-ctx.Done():

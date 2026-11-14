@@ -31,7 +31,10 @@ type Plan struct {
 	BackupTargets []string
 	PrecheckCmds  [][]string
 	ApplyCmds     [][]string
-	Diffs         []Diff
+	// RemoveCmds 是删除操作在生效前需要执行的内核设备清理命令。
+	// 创建流程为空。
+	RemoveCmds [][]string
+	Diffs      []Diff
 	// OriginalsSnapshot 记录删除时用于还原成员口的历史快照。
 	OriginalsSnapshot string
 }
@@ -100,6 +103,7 @@ func NewDeletePlan(d distro.Distro, r render.Renderer, cfg model.BondConfig, sto
 		BackupTargets:     dedupe(targets),
 		PrecheckCmds:      r.PrecheckCmds(),
 		ApplyCmds:         r.ApplyCmds(),
+		RemoveCmds:        r.RemoveDeviceCmds(cfg.Name),
 		OriginalsSnapshot: snapshotID,
 	}, nil
 }

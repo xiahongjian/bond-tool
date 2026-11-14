@@ -524,6 +524,7 @@ network:
 | 操作系统支持 | 是否为 CentOS 7 或受支持的 Ubuntu LTS |
 | 运行权限 | 是否以 root 运行 |
 | 内核 Bonding 支持 | `bonding_masters` 是否存在、当前有哪些 Bond |
+| bonding 模块参数 | `modprobe.d` / `modules-load.d` 中的 `max_bonds`，大于 0 会告警 |
 | 配置目录与命令 | `/etc/netplan` 或 `/etc/sysconfig/network-scripts`、`netplan` / `systemctl` 是否可用 |
 | netplan 文件可解析性 | 逐个解析 `/etc/netplan/*.yaml`，避免 netplan 1.x 静默跳过损坏文件 |
 | cloud-init 覆盖风险 | `/etc/cloud/cloud.cfg.d/` 是否残留网络配置、是否存在 `50-cloud-init.yaml` |
@@ -587,6 +588,7 @@ network:
 | 某个网口在 24.04+ 上没生效，但 `netplan apply` 没报错 | 可能有损坏的 YAML 被跳过，执行 `bond-tool doctor` 查看「netplan 文件可解析性」 |
 | 重启后配置被 cloud-init 还原 | 写入 `/etc/cloud/cloud.cfg.d/99-disable-network-config.cfg`：`network: {config: disabled}` |
 | Bond 接口不存在 | `lsmod \| grep bonding`、`ip link`、`journalctl -u network` / `-u systemd-networkd` |
+| 删除 Bond 后配置已删、设备仍在 | `ip link set bond0 down && ip link del bond0`；若删除后立刻重现，检查 `/etc/modprobe.d` 里的 `options bonding max_bonds` |
 | 802.3ad 聚合器 ID 不一致 | 检查交换机 LACP 端口组配置、速率与 key |
 | 提示锁被占用 | `ps aux \| grep bond-tool`，确认无其它实例 |
 

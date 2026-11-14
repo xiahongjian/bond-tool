@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -20,6 +21,8 @@ import (
 type fakeRunner struct {
 	calls        []string
 	failContains string
+	// failStderr 是失败时返回的 stderr，默认为 "fake failure"。
+	failStderr string
 	// failOnce 为 true 时只让第一次匹配的命令失败，便于验证回滚后的重新生效。
 	failOnce bool
 	failed   bool
@@ -33,7 +36,10 @@ func (f *fakeRunner) Run(_ context.Context, _ time.Duration, name string, args .
 		f.failed = true
 		res.ExitCode = 1
 		res.Stdout = ""
-		res.Stderr = "fake failure"
+		res.Stderr = f.failStderr
+		if res.Stderr == "" {
+			res.Stderr = "fake failure"
+		}
 		return res, &runner.Error{Result: res}
 	}
 	return res, nil
@@ -376,5 +382,101 @@ func writeFile(t *testing.T, path, content string) {
 	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// centosDeletePlan 构造 CentOS 7 删除 bond0 的计划与运行环境。
+func centosDeletePlan(t *testing.T) (*Plan, env) {
+	t.Helper()
+	root := t.TempDir()
+	paths := distro.Paths{Root: root}
+	d := distro.Distro{ID: "centos", VersionID: "7", Backend: distro.BackendIfcfg}
+	r, err := render.New(d, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := backup.NewStore(paths.HostBackupDir(), paths.Host, "test")
+
+	cfg := model.DefaultConfig()
+	cfg.Name = "bond0"
+	cfg.Slaves = []string{"enp1s0", "enp2s0"}
+	plan, err := NewDeletePlan(d, r, cfg, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fr := &fakeRunner{}
+	return plan, env{paths: paths, distro: d, store: store, runner: fr, root: root}
+}
+
+func TestDeletePlanIncludesDeviceRemoval(t *testing.T) {
+	plan, e := centosDeletePlan(t)
+
+	want := [][]string{
+		{"ip", "link", "set", "bond0", "down"},
+		{"ip", "link", "del", "bond0"},
+	}
+	if !reflect.DeepEqual(plan.RemoveCmds, want) {
+		t.Fatalf("RemoveCmds = %v，期望 %v", plan.RemoveCmds, want)
+	}
+
+	// 创建流程不应包含设备清理命令。
+	r, err := render.New(e.distro, e.paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := model.DefaultConfig()
+	cfg.Slaves = []string{"enp1s0", "enp2s0"}
+	create, err := NewCreatePlan(e.distro, r, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(create.RemoveCmds) != 0 {
+		t.Errorf("创建计划不应包含清理命令: %v", create.RemoveCmds)
+	}
+}
+
+func TestDeleteToleratesMissingDevice(t *testing.T) {
+	plan, e := centosDeletePlan(t)
+	e.runner.failContains = "ip link del"
+	e.runner.failStderr = `Cannot find device "bond0"`
+
+	res, err := Execute(context.Background(), e.deps(), plan, Options{SkipVerify: true})
+	if err != nil {
+		t.Fatalf("设备本来就不存在，不应视为失败: %v", err)
+	}
+	if !res.Applied {
+		t.Error("应标记为已生效")
+	}
+	if !e.runner.called("ip link set bond0 down") {
+		t.Errorf("应先关闭设备: %v", e.runner.calls)
+	}
+	if !e.runner.called("systemctl restart network") {
+		t.Errorf("仍应执行生效命令: %v", e.runner.calls)
+	}
+}
+
+func TestDeleteAbortsWhenRemoveDeviceDenied(t *testing.T) {
+	plan, e := centosDeletePlan(t)
+	e.runner.failContains = "ip link del"
+	e.runner.failStderr = "RTNETLINK answers: Operation not permitted"
+
+	_, err := Execute(context.Background(), e.deps(), plan, Options{SkipVerify: true})
+	if err == nil {
+		t.Fatal("权限不足时应中止流程")
+	}
+	if !strings.Contains(err.Error(), "清理内核 Bond 设备失败") {
+		t.Errorf("错误信息应说明清理失败: %v", err)
+	}
+	if e.runner.called("systemctl restart network") {
+		t.Errorf("清理失败时不应继续执行生效命令: %v", e.runner.calls)
+	}
+}
+
+func TestBondStillPresentErrorIncludesGuidance(t *testing.T) {
+	err := bondStillPresentError("bond0")
+	for _, want := range []string{"ip link set bond0 down", "ip link del bond0", "max_bonds"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("错误信息缺少 %q：%v", want, err)
+		}
 	}
 }

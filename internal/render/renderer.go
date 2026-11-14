@@ -44,6 +44,12 @@ type Renderer interface {
 	PrecheckCmds() [][]string
 	// ApplyCmds 返回使配置生效的命令。
 	ApplyCmds() [][]string
+	// RemoveDeviceCmds 返回删除 Bond 时需要清理内核网络设备的命令。
+	//
+	// 仅删除流程使用：systemctl restart network 不会移除已由 bonding 驱动
+	// 创建的 netdevice，必须显式 ip link del。Ubuntu 由 netplan apply 负责
+	// 移除 netdev，返回 nil。
+	RemoveDeviceCmds(bondName string) [][]string
 }
 
 // New 按发行版构造渲染器。

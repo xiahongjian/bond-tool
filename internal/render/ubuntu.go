@@ -123,6 +123,12 @@ func (r *ubuntuRenderer) ApplyCmds() [][]string {
 	return [][]string{{"netplan", "apply"}}
 }
 
+// RemoveDeviceCmds 返回 nil：netplan apply 会根据配置差异删除 netdev，
+// 不需要额外清理内核设备。
+func (r *ubuntuRenderer) RemoveDeviceCmds(string) [][]string {
+	return nil
+}
+
 func marshalNetplan(doc netplanDoc) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString(netplanHeader)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,7 @@ func (d *Doctor) Run(ctx context.Context) []Check {
 		{"distro", "操作系统支持", d.checkDistro},
 		{"root", "运行权限", d.checkRoot},
 		{"bonding", "内核 Bonding 支持", d.checkBonding},
+		{"bonding-options", "bonding 模块参数", d.checkBondingOptions},
 		{"services", "配置目录与命令", d.checkServices},
 		{"netplan-files", "netplan 文件可解析性", d.checkNetplanFiles},
 		{"cloud-init", "cloud-init 覆盖风险", d.checkCloudInit},
@@ -164,6 +166,74 @@ func (d *Doctor) checkBonding(context.Context) Check {
 		Message: "bonding 模块尚未加载",
 		Advice:  "执行 modprobe bonding 后重试，或检查 /etc/modprobe.d 是否禁用了该模块",
 	}
+}
+
+// checkBondingOptions 检查 modprobe 配置中的 max_bonds。
+//
+// max_bonds > 0 时，bonding 模块每次加载都会自动创建 bond0..N-1，
+// 删除 ifcfg/netplan 配置也无法移除这些设备。
+func (d *Doctor) checkBondingOptions(context.Context) Check {
+	var offenders []string
+	scanned := 0
+
+	for _, dir := range []string{"/etc/modprobe.d", "/etc/modules-load.d"} {
+		host := d.Paths.Host(dir)
+		entries, err := os.ReadDir(host)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".conf") {
+				continue
+			}
+			scanned++
+			data, err := os.ReadFile(filepath.Join(host, e.Name()))
+			if err != nil {
+				continue
+			}
+			for _, line := range strings.Split(string(data), "\n") {
+				line = strings.TrimSpace(line)
+				if line == "" || strings.HasPrefix(line, "#") {
+					continue
+				}
+				if !strings.HasPrefix(line, "options") || !strings.Contains(line, "bonding") {
+					continue
+				}
+				if n, ok := parseMaxBonds(line); ok && n > 0 {
+					offenders = append(offenders, fmt.Sprintf("%s: %s", e.Name(), line))
+				}
+			}
+		}
+	}
+
+	if len(offenders) > 0 {
+		return Check{
+			Status:  StatusWarn,
+			Message: "bonding 模块会自动创建 Bond 设备：" + strings.Join(offenders, "；"),
+			Advice: "max_bonds 大于 0 时每次加载模块都会创建 bond0..N-1，" +
+				"删除配置也无法移除；建议注释掉该参数后执行 ip link del <名称>",
+		}
+	}
+	if scanned == 0 {
+		return Check{Status: StatusPass, Message: "未发现 modprobe 配置文件"}
+	}
+	return Check{Status: StatusPass, Message: "bonding 未配置 max_bonds"}
+}
+
+// parseMaxBonds 从 `options bonding max_bonds=1 miimon=100` 中提取 max_bonds。
+func parseMaxBonds(line string) (int, bool) {
+	for _, field := range strings.Fields(line) {
+		value, ok := strings.CutPrefix(field, "max_bonds=")
+		if !ok {
+			continue
+		}
+		n, err := strconv.Atoi(strings.Trim(value, `"`))
+		if err != nil {
+			return 0, false
+		}
+		return n, true
+	}
+	return 0, false
 }
 
 func (d *Doctor) checkServices(context.Context) Check {

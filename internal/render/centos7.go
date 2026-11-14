@@ -120,6 +120,17 @@ func (r *centos7Renderer) ApplyCmds() [][]string {
 	return [][]string{{"systemctl", "restart", "network"}}
 }
 
+// RemoveDeviceCmds 先关闭再删除内核 bond 设备。
+//
+// CentOS 7 的 network 服务只根据 ifcfg 处理接口，删掉 ifcfg-bond0 后
+// 设备仍留在内核里，/proc/net/bonding/bond0 也不会消失，必须显式删除。
+func (r *centos7Renderer) RemoveDeviceCmds(bondName string) [][]string {
+	return [][]string{
+		{"ip", "link", "set", bondName, "down"},
+		{"ip", "link", "del", bondName},
+	}
+}
+
 func renderSlaveIfcfg(iface, bondName string) string {
 	return fmt.Sprintf(`DEVICE=%s
 TYPE=Ethernet

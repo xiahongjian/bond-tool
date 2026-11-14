@@ -117,6 +117,37 @@ ethtool enp1s0
 - `Link Failure Count` 持续增长：链路抖动，检查网线与交换机端口。
 - `802.3ad` 下 `Aggregator ID` 不一致：交换机 LACP 配置不匹配（速率、key、端口组）。
 
+## 6.1 删除 Bond 后设备仍然存在（CentOS 7）
+
+现象：`bond-tool delete bond0` 报「配置已删除，但 Bond 接口仍然存在」并自动回滚；或者手工删掉 `ifcfg-bond0`、`systemctl restart network` 之后，`/proc/net/bonding/bond0` 还在，`bond-tool status` 依然列出 bond0。
+
+原因：Bond 设备由 bonding 驱动在内核中创建，**删配置文件和重启 network 服务都不会删除设备**。CentOS 7 的 network 服务只按 ifcfg 文件处理接口，文件没了它就不管这个设备，但设备本身仍在。
+
+手工清理：
+
+```bash
+ip link set bond0 down
+ip link del bond0
+cat /sys/class/net/bonding_masters     # 应不再列出 bond0
+ip link show bond0                      # 应提示设备不存在
+```
+
+如果 `ip link del` 报 `Device or resource busy`：
+
+1. 先确认没有成员口仍被占用：`cat /proc/net/bonding/bond0`，对每个成员口执行 `ip link set <成员口> nomaster`；
+2. 或直接删除成员口上的从属关系：`echo <成员口> > /sys/class/net/bond0/bonding/slaves`（写入空值表示清空）；
+3. 仍失败时可以先 `ip link set bond0 down`，再 `ip link del bond0`。
+
+如果删除后 bond0 **立刻重新出现**，说明加载 bonding 模块时带了 `max_bonds`：
+
+```bash
+grep -rn max_bonds /etc/modprobe.d/ /etc/modules-load.d/ 2>/dev/null
+```
+
+把对应行（如 `options bonding max_bonds=1`）注释掉后，重新执行 `ip link del bond0`。`bond-tool doctor` 的「bonding 模块参数」一项会检查该风险。
+
+bond-tool 的删除流程会在 `systemctl restart network` 之前自动执行 `ip link set <名称> down` 与 `ip link del <名称>`；设备本来就不存在时（`Cannot find device`）视为正常，不会因此回滚。
+
 ## 7. 提示 "另一个 bond-tool 实例正在修改网络配置"
 
 `/var/lib/bond-tool/lock` 被占用。确认没有其它实例在运行后再重试：

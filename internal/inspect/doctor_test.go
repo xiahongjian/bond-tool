@@ -87,6 +87,76 @@ func TestDoctorNetplanFilesInvalid(t *testing.T) {
 	}
 }
 
+// TestDoctorBondingOptionsMaxBonds 覆盖 max_bonds 自动创建设备导致的「删不掉」。
+func TestDoctorBondingOptionsMaxBonds(t *testing.T) {
+	paths := buildRoot(t)
+	dir := filepath.Join(paths.Root, "etc", "modprobe.d")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "# options bonding max_bonds=1\noptions bonding max_bonds=1 miimon=100\n"
+	if err := os.WriteFile(filepath.Join(dir, "bonding.conf"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d := &Doctor{
+		Paths:  paths,
+		Distro: distro.Distro{ID: "centos", VersionID: "7", Backend: distro.BackendIfcfg},
+		Runner: okRunner{},
+	}
+	c := findCheck(d.Run(context.Background()), "bonding-options")
+	if c.Status != StatusWarn {
+		t.Fatalf("max_bonds>0 应告警: %+v", c)
+	}
+	if !strings.Contains(c.Message, "max_bonds=1") {
+		t.Errorf("应指出具体配置: %s", c.Message)
+	}
+	if !strings.Contains(c.Advice, "ip link del") {
+		t.Errorf("建议应包含清理命令: %s", c.Advice)
+	}
+}
+
+func TestDoctorBondingOptionsClean(t *testing.T) {
+	paths := buildRoot(t)
+	dir := filepath.Join(paths.Root, "etc", "modprobe.d")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 注释掉的 max_bonds 与不含该参数的配置都应视为正常。
+	content := "# options bonding max_bonds=1\noptions bonding miimon=100\n"
+	if err := os.WriteFile(filepath.Join(dir, "bonding.conf"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d := &Doctor{
+		Paths:  paths,
+		Distro: distro.Distro{ID: "centos", VersionID: "7", Backend: distro.BackendIfcfg},
+		Runner: okRunner{},
+	}
+	if c := findCheck(d.Run(context.Background()), "bonding-options"); c.Status != StatusPass {
+		t.Fatalf("未配置 max_bonds 应通过: %+v", c)
+	}
+}
+
+func TestParseMaxBonds(t *testing.T) {
+	cases := []struct {
+		line string
+		want int
+		ok   bool
+	}{
+		{"options bonding max_bonds=1 miimon=100", 1, true},
+		{`options bonding max_bonds="2"`, 2, true},
+		{"options bonding miimon=100", 0, false},
+		{"options bonding max_bonds=abc", 0, false},
+	}
+	for _, c := range cases {
+		got, ok := parseMaxBonds(c.line)
+		if ok != c.ok || got != c.want {
+			t.Errorf("parseMaxBonds(%q) = (%d,%v)，期望 (%d,%v)", c.line, got, ok, c.want, c.ok)
+		}
+	}
+}
+
 func TestDoctorNetplanFilesSkipOnCentOS(t *testing.T) {
 	paths := buildRoot(t)
 	d := &Doctor{
@@ -117,8 +187,8 @@ func TestDoctorAllPass(t *testing.T) {
 		Runner: okRunner{},
 	}
 	checks := d.Run(context.Background())
-	if len(checks) != 9 {
-		t.Fatalf("应有 9 项检查，实际 %d", len(checks))
+	if len(checks) != 10 {
+		t.Fatalf("应有 10 项检查，实际 %d", len(checks))
 	}
 	if HasFailure(checks) {
 		for _, c := range checks {
